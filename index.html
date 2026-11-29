@@ -969,6 +969,9 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
           <button class="nav-item" data-page="cartaocredito" onclick="setPage('cartaocredito')">
             <span class="nav-dot"></span> Cartão de Crédito
           </button>
+          <button class="nav-item" data-page="investimentos" onclick="setPage('investimentos')">
+            <span class="nav-dot"></span> Investimentos
+          </button>
         </div>
       </div>
       <div class="nav-group">
@@ -1631,6 +1634,7 @@ const PAGE_TITLES = {
   conciliacao: 'Conciliação',
   importar: 'Importar OFX',
   cartaocredito: 'Cartão de Crédito',
+  investimentos: 'Investimentos',
   projecaoautomatica: 'Projeção Automática',
   orcamento: 'Provisão Orçamentária',
   orcadovsrealizado: 'Orçado vs Realizado',
@@ -1676,6 +1680,7 @@ function render(){
     objetivos: { label: '+ Novo objetivo', action: 'openGoalModal()' },
     projecao: { label: '+ Novo item de projeção', action: 'openProjectionModal()' },
     cartaocredito: { label: '+ Novo gasto', action: 'openCreditCardTxModal()' },
+    investimentos: { label: '+ Novo investimento', action: 'openInvestmentModal()' },
     orcamento: { label: '+ Novo item', action: 'openBudgetItemModal()' },
     gestaogrupo: { label: '+ Nova empresa', action: 'openNewCompanyModal()' },
     impostos: { label: '+ Novo lançamento', action: 'openImpostoModal()' },
@@ -1712,6 +1717,7 @@ function render(){
     case 'conciliacao': content.innerHTML = renderConciliacao(); break;
     case 'importar': content.innerHTML = renderImportar(); break;
     case 'cartaocredito': content.innerHTML = renderCartaoCredito(); break;
+    case 'investimentos': content.innerHTML = renderInvestimentos(); break;
     case 'projecaoautomatica': content.innerHTML = renderProjecaoAutomatica(); break;
     case 'orcamento': content.innerHTML = renderOrcamento(); break;
     case 'orcadovsrealizado': content.innerHTML = renderOrcadoVsRealizado(); break;
@@ -5832,6 +5838,372 @@ async function deleteCreditCardTx(txId){
     await loadCreditCards();
     render();
   } catch (err) { toast('Erro: ' + err.message, 'error'); }
+}
+
+/* ============================================================
+   PÁGINA: INVESTIMENTOS
+   Várias aplicações por empresa; saldo = aportes − resgates + rendimentos.
+   Aporte/resgate podem criar (ou ligar a) um lançamento de transferência no
+   fluxo de caixa — que não entra na DRE. Opcionalmente liga ao limite do cartão.
+   ============================================================ */
+const INV_KINDS = ['CDB', 'LCI / LCA', 'Fundo de investimento', 'Tesouro Direto', 'Poupança', 'Conta remunerada', 'Outro'];
+
+state.investments = state.investments || [];
+state.investmentMoves = state.investmentMoves || [];
+
+async function loadInvestments(){
+  const entity = currentEntity();
+  if (!entity) return;
+  window._invError = null;
+  try {
+    const { data: invs, error: e1 } = await supabaseClient.from('investments').select('*').eq('entity_id', entity.id).eq('is_active', true).order('name');
+    if (e1) throw e1;
+    state.investments = invs || [];
+    if (state.investments.length === 0) { state.investmentMoves = []; }
+    else {
+      const { data: mv, error: e2 } = await supabaseClient.from('investment_movements').select('*').in('investment_id', state.investments.map(i => i.id)).order('move_date', { ascending: false }).order('created_at', { ascending: false });
+      if (e2) throw e2;
+      state.investmentMoves = mv || [];
+    }
+    window._invLoadedFor = entity.id;
+  } catch (err) {
+    window._invError = err.message || String(err);
+    window._invLoadedFor = entity.id;
+  }
+}
+
+function invStats(inv, moves){
+  const m = (moves || state.investmentMoves).filter(x => x.investment_id === inv.id);
+  const sum = k => m.filter(x => x.kind === k).reduce((s, x) => s + Number(x.amount), 0);
+  const aportes = sum('aporte'), resgates = sum('resgate'), rend = sum('rendimento');
+  const capital = aportes - resgates;
+  return { aportes, resgates, rendimento: rend, capital, saldo: aportes - resgates + rend, rendPct: capital > 0 ? (rend / capital) * 100 : 0 };
+}
+
+// limite do cartão liberado por este investimento
+function invCardInfo(inv, st){
+  if (!inv.linked_card_id) return null;
+  const card = state.creditCards.find(c => c.id === inv.linked_card_id);
+  if (!card) return null;
+  const liberado = st.saldo * Number(inv.limit_pct || 100) / 100;
+  const usado = getCardUsed(card.id);
+  return { card, liberado, usado, folga: liberado - usado, limiteCadastrado: Number(card.limit_amount) };
+}
+
+function renderInvestimentos(){
+  const entity = currentEntity();
+  if (window._invLoadedFor !== entity?.id) {
+    if (!window._invLoading) {
+      window._invLoading = true;
+      loadInvestments().then(() => { window._invLoading = false; if (state.page === 'investimentos') render(); });
+    }
+    return `<div class="empty-state"><div class="empty-state-title">Carregando investimentos…</div></div>`;
+  }
+  if (window._invError) {
+    return `<div class="empty-state"><div class="empty-state-title">Não foi possível carregar os investimentos</div>
+      <div style="max-width:520px; margin:8px auto 0;">Se for a primeira vez, rode o arquivo <strong>migration_investments.sql</strong> no SQL Editor do Supabase e recarregue.<br><span style="font-size:11.5px; color:var(--text-faint);">${escapeHtml(window._invError)}</span></div></div>`;
+  }
+  const invs = state.investments;
+  if (invs.length === 0) {
+    return `<div class="empty-state"><div class="empty-state-title">Nenhum investimento cadastrado</div>
+      <div style="margin-top:12px;"><button class="btn btn-primary ${state.entityKind}" onclick="openInvestmentModal()">+ Novo investimento</button></div></div>`;
+  }
+  const all = invs.map(i => ({ inv: i, st: invStats(i) }));
+  const tot = all.reduce((a, x) => ({ saldo: a.saldo + x.st.saldo, capital: a.capital + x.st.capital, rend: a.rend + x.st.rendimento }), { saldo: 0, capital: 0, rend: 0 });
+  const lib = all.reduce((s, x) => { const c = invCardInfo(x.inv, x.st); return s + (c ? c.liberado : 0); }, 0);
+  const hasCard = all.some(x => invCardInfo(x.inv, x.st));
+  const pctTot = tot.capital > 0 ? (tot.rend / tot.capital) * 100 : 0;
+
+  const kpi = (label, val, sub, color) => `<div class="kpi-card"><div class="kpi-label">${label}</div><div class="kpi-value" style="color:${color || 'var(--text)'};">${val}</div>${sub ? `<div class="kpi-sub">${sub}</div>` : ''}</div>`;
+
+  return `
+    <div class="kpi-row" style="margin-bottom:18px;">
+      ${kpi('Saldo investido', formatMoney(tot.saldo), `${invs.length} investimento(s)`, 'var(--pj)')}
+      ${kpi('Capital aplicado (líquido)', formatMoney(tot.capital), 'aportes − resgates')}
+      ${kpi('Rendimento acumulado', formatMoney(tot.rend), `${pctTot.toFixed(2).replace('.', ',')}% sobre o capital`, tot.rend >= 0 ? 'var(--pj)' : 'var(--danger)')}
+      ${hasCard ? kpi('Limite liberado nos cartões', formatMoney(lib), 'pelo saldo investido') : ''}
+    </div>
+    ${all.map(({ inv, st }) => {
+      const c = invCardInfo(inv, st);
+      const moves = state.investmentMoves.filter(m => m.investment_id === inv.id);
+      const expanded = window._invExpanded === inv.id;
+      const shown = expanded ? moves : moves.slice(0, 5);
+      return `
+      <div class="panel" style="margin-bottom:16px;">
+        <div class="panel-header" style="flex-wrap:wrap; gap:8px;">
+          <div>
+            <div class="panel-title">${escapeHtml(inv.name)} <span class="cat-pill" style="margin-left:6px;">${escapeHtml(inv.kind)}</span></div>
+            ${inv.institution ? `<div style="font-size:11.5px; color:var(--text-faint);">${escapeHtml(inv.institution)}</div>` : ''}
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button class="btn btn-sm btn-primary ${state.entityKind}" onclick="openInvMoveModal('${inv.id}','aporte')">+ Aporte</button>
+            <button class="btn btn-sm btn-ghost" style="border:1px solid var(--border);" onclick="openInvMoveModal('${inv.id}','resgate')">− Resgate</button>
+            <button class="btn btn-sm btn-ghost" style="border:1px solid var(--border);" onclick="openInvBalanceModal('${inv.id}')">↻ Atualizar saldo</button>
+            <button class="btn btn-sm btn-ghost" onclick="openInvestmentModal('${inv.id}')" title="Editar">✎</button>
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px; padding:12px 16px;">
+          <div><div class="kpi-label">Saldo atual</div><div class="amount" style="font-size:20px; font-weight:700; color:var(--pj);">${formatMoney(st.saldo)}</div></div>
+          <div><div class="kpi-label">Aportado (líquido)</div><div class="amount" style="font-size:15px;">${formatMoney(st.capital)}</div></div>
+          <div><div class="kpi-label">Rendimento</div><div class="amount" style="font-size:15px; color:${st.rendimento >= 0 ? 'var(--pj)' : 'var(--danger)'};">${formatMoney(st.rendimento)} <span style="font-size:11px;">(${st.rendPct.toFixed(2).replace('.', ',')}%)</span></div></div>
+        </div>
+        ${c ? `
+        <div style="margin:0 16px 12px; padding:10px 12px; border-radius:6px; background:${c.folga >= 0 ? 'var(--pj-soft)' : 'var(--danger-soft)'}; font-size:12.5px;">
+          💳 <strong>${escapeHtml(c.card.name)}</strong> — limite liberado: <strong>${formatMoney(c.liberado)}</strong> (${Number(inv.limit_pct)}% do saldo) ·
+          usado: <strong>${formatMoney(c.usado)}</strong> ·
+          ${c.folga >= 0 ? `folga: <strong>${formatMoney(c.folga)}</strong>` : `<strong style="color:var(--danger);">faltam ${formatMoney(-c.folga)} investidos para cobrir o uso</strong>`}
+          ${Math.abs(c.limiteCadastrado - c.liberado) > 0.5 ? `<div style="font-size:11px; color:var(--text-faint); margin-top:3px;">Limite cadastrado no cartão: ${formatMoney(c.limiteCadastrado)}</div>` : ''}
+        </div>` : ''}
+        <table>
+          <thead><tr><th>Data</th><th>Tipo</th><th>Observação</th><th style="text-align:right;">Valor</th><th style="width:60px;"></th></tr></thead>
+          <tbody>
+            ${shown.length === 0 ? `<tr><td colspan="5" style="color:var(--text-faint); font-size:12px;">Nenhuma movimentação.</td></tr>` : shown.map(m => `
+              <tr>
+                <td>${formatDate(m.move_date)}</td>
+                <td><span class="status-pill ${m.kind === 'aporte' ? 'previsto' : m.kind === 'resgate' ? 'aguardando' : 'realizado'}">${m.kind === 'aporte' ? 'Aporte' : m.kind === 'resgate' ? 'Resgate' : 'Rendimento'}</span></td>
+                <td style="font-size:12px; color:var(--text-dim);">${escapeHtml(m.notes || '')}${m.transaction_id ? ' <span title="Ligado a um lançamento no fluxo de caixa">🔗</span>' : ''}</td>
+                <td class="amount ${m.kind === 'resgate' ? 'out' : (Number(m.amount) < 0 ? 'out' : 'in')}" style="text-align:right;">${m.kind === 'resgate' ? '−' : (Number(m.amount) < 0 ? '−' : '+')} ${formatMoney(Math.abs(Number(m.amount)))}</td>
+                <td style="text-align:right;"><button class="btn btn-ghost btn-sm" style="color:var(--danger);" onclick="deleteInvMove('${m.id}')" title="Excluir movimentação">✕</button></td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+        ${moves.length > 5 ? `<div style="padding:8px 16px;"><button class="btn btn-ghost btn-sm" onclick="window._invExpanded = ${expanded ? 'null' : `'${inv.id}'`}; render();">${expanded ? 'Mostrar menos' : `Ver todas (${moves.length})`}</button></div>` : ''}
+      </div>`;
+    }).join('')}
+  `;
+}
+
+function openInvestmentModal(id = null){
+  const editing = id ? state.investments.find(i => i.id === id) : null;
+  const host = document.getElementById('modal-host');
+  host.innerHTML = `
+    <div class="modal-overlay" id="invOverlay">
+      <div class="modal">
+        <div class="modal-header"><div class="modal-title">${editing ? 'Editar investimento' : 'Novo investimento'}</div><button class="btn btn-ghost btn-sm" onclick="closeModal()">✕</button></div>
+        <div class="modal-body">
+          <div class="field"><label for="invName">Nome</label><input type="text" id="invName" placeholder="Ex: CDB C6 — garantia do cartão" value="${editing ? escapeHtml(editing.name) : ''}"></div>
+          <div class="field-row">
+            <div class="field"><label for="invInst">Instituição</label><input type="text" id="invInst" placeholder="Ex: C6 Bank" value="${editing ? escapeHtml(editing.institution || '') : ''}"></div>
+            <div class="field"><label for="invKind">Tipo</label><select id="invKind">${INV_KINDS.map(k => `<option ${editing?.kind === k ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label for="invCard">Libera limite de qual cartão? <span style="font-size:10px; color:var(--text-faint);">(opcional)</span></label>
+              <select id="invCard"><option value="">— nenhum —</option>${state.creditCards.map(c => `<option value="${c.id}" ${editing?.linked_card_id === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select></div>
+            <div class="field"><label for="invPct">% do saldo que vira limite</label><input type="number" id="invPct" min="0" max="1000" step="0.01" value="${editing ? Number(editing.limit_pct) : 100}"></div>
+          </div>
+          ${editing ? '' : `<div class="field"><label for="invInitial">Saldo atual já aplicado (R$) <span style="font-size:10px; color:var(--text-faint);">(opcional — entra como aporte inicial, sem lançamento no caixa)</span></label><input type="number" id="invInitial" min="0" step="0.01" placeholder="0,00"></div>`}
+          <div class="field"><label for="invNotes">Observações</label><input type="text" id="invNotes" value="${editing ? escapeHtml(editing.notes || '') : ''}"></div>
+        </div>
+        <div class="modal-footer">
+          ${editing ? `<button class="btn btn-ghost" style="color:var(--danger); margin-right:auto;" onclick="deleteInvestment('${editing.id}')">Excluir</button>` : ''}
+          <button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
+          <button class="btn btn-primary ${state.entityKind}" onclick="submitInvestment('${editing ? editing.id : ''}')">Salvar</button>
+        </div>
+      </div>
+    </div>`;
+  document.getElementById('invOverlay').addEventListener('click', e => { if (e.target.id === 'invOverlay') closeModal(); });
+}
+
+async function submitInvestment(editingId){
+  const entity = currentEntity();
+  const g = id => (document.getElementById(id)?.value || '').trim();
+  const name = g('invName');
+  if (!name) { toast('Informe o nome do investimento.', 'error'); return; }
+  const payload = { name, institution: g('invInst') || null, kind: g('invKind') || 'Outro', linked_card_id: g('invCard') || null, limit_pct: parseFloat(g('invPct')) || 0, notes: g('invNotes') || null };
+  try {
+    if (editingId) {
+      const { error } = await supabaseClient.from('investments').update(payload).eq('id', editingId);
+      if (error) throw error;
+    } else {
+      const { data, error } = await supabaseClient.from('investments').insert({ ...payload, entity_id: entity.id }).select().single();
+      if (error) throw error;
+      const initial = parseFloat(g('invInitial'));
+      if (initial > 0) {
+        const { error: e2 } = await supabaseClient.from('investment_movements').insert({ investment_id: data.id, kind: 'aporte', amount: initial, move_date: new Date().toISOString().slice(0, 10), notes: 'Saldo inicial' });
+        if (e2) throw e2;
+      }
+    }
+    toast('Investimento salvo.');
+    closeModal();
+    await loadInvestments();
+    render();
+  } catch (err) { toast('Erro ao salvar: ' + err.message, 'error'); }
+}
+
+async function deleteInvestment(id){
+  const inv = state.investments.find(i => i.id === id);
+  if (!confirm(`Excluir o investimento "${inv?.name}" e todo o histórico dele?\n\nOs lançamentos já criados no fluxo de caixa NÃO são apagados.`)) return;
+  try {
+    const { error } = await supabaseClient.from('investments').delete().eq('id', id);
+    if (error) throw error;
+    toast('Investimento excluído.');
+    closeModal();
+    await loadInvestments();
+    render();
+  } catch (err) { toast('Erro ao excluir: ' + err.message, 'error'); }
+}
+
+// lançamentos que podem ser ligados a um aporte (saída) ou resgate (entrada) do mesmo valor
+function invLinkCandidates(kind, amount){
+  const flow = kind === 'aporte' ? 'saida' : 'entrada';
+  const used = new Set(state.investmentMoves.map(m => m.transaction_id).filter(Boolean));
+  return state.transactions
+    .filter(t => t.flow_type === flow && !used.has(t.id) && Math.abs(Number(t.amount) - amount) < 0.011)
+    .sort((a, b) => (b.date_realizado || b.date_competencia).localeCompare(a.date_realizado || a.date_competencia))
+    .slice(0, 30);
+}
+
+function openInvMoveModal(invId, kind){
+  const inv = state.investments.find(i => i.id === invId);
+  const isAp = kind === 'aporte';
+  const today = new Date().toISOString().slice(0, 10);
+  window._invMove = { invId, kind };
+  const host = document.getElementById('modal-host');
+  host.innerHTML = `
+    <div class="modal-overlay" id="invMvOverlay">
+      <div class="modal">
+        <div class="modal-header"><div class="modal-title">${isAp ? 'Novo aporte' : 'Novo resgate'} — ${escapeHtml(inv.name)}</div><button class="btn btn-ghost btn-sm" onclick="closeModal()">✕</button></div>
+        <div class="modal-body">
+          <div class="field-row">
+            <div class="field"><label for="imAmount">Valor (R$)</label><input type="number" id="imAmount" min="0" step="0.01" oninput="invRefreshLinks()"></div>
+            <div class="field"><label for="imDate">Data</label><input type="date" id="imDate" value="${today}"></div>
+          </div>
+          <div class="field"><label for="imNotes">Observação</label><input type="text" id="imNotes" placeholder="Opcional"></div>
+          <div class="field">
+            <label>Fluxo de caixa</label>
+            <label style="display:flex; gap:8px; align-items:center; font-size:12.5px; padding:3px 0; cursor:pointer;"><input type="radio" name="imLink" value="none" checked onchange="invRefreshLinks()"> Só registrar aqui (sem lançamento)</label>
+            <label style="display:flex; gap:8px; align-items:center; font-size:12.5px; padding:3px 0; cursor:pointer;"><input type="radio" name="imLink" value="create" onchange="invRefreshLinks()"> Criar lançamento de transferência (${isAp ? 'sai da' : 'entra na'} conta)</label>
+            <label style="display:flex; gap:8px; align-items:center; font-size:12.5px; padding:3px 0; cursor:pointer;"><input type="radio" name="imLink" value="link" onchange="invRefreshLinks()"> Ligar a um lançamento que já existe (mesmo valor)</label>
+            <div id="imLinkBox" style="margin-top:6px;"></div>
+            <div style="font-size:11px; color:var(--text-faint); margin-top:4px;">Se você importa o extrato por OFX, prefira <strong>ligar</strong> ao lançamento importado, para não contar duas vezes. Transferências não entram na DRE.</div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
+          <button class="btn btn-primary ${state.entityKind}" onclick="submitInvMove()">${isAp ? 'Registrar aporte' : 'Registrar resgate'}</button>
+        </div>
+      </div>
+    </div>`;
+  document.getElementById('invMvOverlay').addEventListener('click', e => { if (e.target.id === 'invMvOverlay') closeModal(); });
+}
+
+function invRefreshLinks(){
+  const mode = document.querySelector('input[name=imLink]:checked')?.value;
+  const box = document.getElementById('imLinkBox');
+  if (!box) return;
+  const { kind } = window._invMove;
+  if (mode === 'create') {
+    box.innerHTML = `<select id="imAccount">${state.accounts.map(a => `<option value="${a.id}">${escapeHtml(a.name)}</option>`).join('')}</select>`;
+  } else if (mode === 'link') {
+    const amount = parseFloat(document.getElementById('imAmount').value) || 0;
+    const cands = amount > 0 ? invLinkCandidates(kind, amount) : [];
+    box.innerHTML = amount <= 0 ? '<span style="font-size:12px; color:var(--text-faint);">Informe o valor para listar os lançamentos.</span>'
+      : cands.length === 0 ? `<span style="font-size:12px; color:var(--danger);">Nenhum lançamento de ${kind === 'aporte' ? 'saída' : 'entrada'} com esse valor.</span>`
+      : `<select id="imTx">${cands.map(t => `<option value="${t.id}">${formatDate(t.date_realizado || t.date_competencia)} — ${escapeHtml(t.description)} (${formatMoney(t.amount)})</option>`).join('')}</select>`;
+  } else box.innerHTML = '';
+}
+
+async function submitInvMove(){
+  const { invId, kind } = window._invMove;
+  const inv = state.investments.find(i => i.id === invId);
+  const amount = parseFloat(document.getElementById('imAmount').value);
+  const date = document.getElementById('imDate').value;
+  const notes = document.getElementById('imNotes').value.trim() || null;
+  const mode = document.querySelector('input[name=imLink]:checked')?.value || 'none';
+  if (!(amount > 0)) { toast('Informe um valor válido.', 'error'); return; }
+  if (!date) { toast('Informe a data.', 'error'); return; }
+  if (kind === 'resgate' && amount > invStats(inv).saldo + 0.005) { toast(`Resgate maior que o saldo (${formatMoney(invStats(inv).saldo)}). Atualize o saldo antes, se houve rendimento.`, 'error'); return; }
+
+  let txId = null, createdTx = null;
+  try {
+    if (mode === 'link') {
+      txId = document.getElementById('imTx')?.value || null;
+      if (!txId) { toast('Escolha o lançamento para ligar.', 'error'); return; }
+    } else if (mode === 'create') {
+      const entity = currentEntity();
+      const cat = state.categories.find(c => c.name === (kind === 'aporte' ? 'Transferência Enviada' : 'Transferência Recebida'));
+      if (!cat) { toast('Categorias de transferência não encontradas.', 'error'); return; }
+      const { data, error } = await supabaseClient.from('transactions').insert({
+        entity_id: entity.id, account_id: document.getElementById('imAccount').value, category_id: cat.id,
+        description: `${kind === 'aporte' ? 'Aporte' : 'Resgate'} — ${inv.name}`, amount, flow_type: kind === 'aporte' ? 'saida' : 'entrada',
+        date_competencia: date, date_realizado: date, status: 'realizado', source: 'manual',
+      }).select().single();
+      if (error) throw error;
+      createdTx = data; txId = data.id;
+    }
+    const { error: e2 } = await supabaseClient.from('investment_movements').insert({ investment_id: invId, kind, amount, move_date: date, notes, transaction_id: txId });
+    if (e2) { if (createdTx) await supabaseClient.from('transactions').delete().eq('id', createdTx.id); throw e2; }
+    toast(`${kind === 'aporte' ? 'Aporte' : 'Resgate'} de ${formatMoney(amount)} registrado.`);
+    closeModal();
+    if (txId) await loadEntityData();
+    await loadInvestments();
+    render();
+  } catch (err) { toast('Erro: ' + err.message, 'error'); }
+}
+
+function openInvBalanceModal(invId){
+  const inv = state.investments.find(i => i.id === invId);
+  const st = invStats(inv);
+  const today = new Date().toISOString().slice(0, 10);
+  window._invBal = { invId, saldo: st.saldo };
+  const host = document.getElementById('modal-host');
+  host.innerHTML = `
+    <div class="modal-overlay" id="invBalOverlay">
+      <div class="modal">
+        <div class="modal-header"><div class="modal-title">Atualizar saldo — ${escapeHtml(inv.name)}</div><button class="btn btn-ghost btn-sm" onclick="closeModal()">✕</button></div>
+        <div class="modal-body">
+          <div style="font-size:12.5px; color:var(--text-dim); margin-bottom:10px;">Saldo calculado no sistema: <strong>${formatMoney(st.saldo)}</strong>. Informe o saldo que aparece no banco hoje; a diferença entra como <strong>rendimento</strong>.</div>
+          <div class="field-row">
+            <div class="field"><label for="ibNew">Saldo no banco (R$)</label><input type="number" id="ibNew" step="0.01" min="0" oninput="invBalPreview()"></div>
+            <div class="field"><label for="ibDate">Data</label><input type="date" id="ibDate" value="${today}"></div>
+          </div>
+          <div id="ibPreview" style="font-size:12.5px; margin-top:6px;"></div>
+        </div>
+        <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary ${state.entityKind}" onclick="submitInvBalance()">Registrar</button></div>
+      </div>
+    </div>`;
+  document.getElementById('invBalOverlay').addEventListener('click', e => { if (e.target.id === 'invBalOverlay') closeModal(); });
+}
+
+function invBalPreview(){
+  const v = parseFloat(document.getElementById('ibNew').value);
+  const host = document.getElementById('ibPreview');
+  if (isNaN(v)) { host.innerHTML = ''; return; }
+  const diff = Math.round((v - window._invBal.saldo) * 100) / 100;
+  host.innerHTML = diff === 0 ? 'Sem diferença — nada a registrar.' : `Rendimento a registrar: <strong style="color:${diff >= 0 ? 'var(--pj)' : 'var(--danger)'};">${diff >= 0 ? '+' : '−'} ${formatMoney(Math.abs(diff))}</strong>`;
+}
+
+async function submitInvBalance(){
+  const v = parseFloat(document.getElementById('ibNew').value);
+  const date = document.getElementById('ibDate').value;
+  if (isNaN(v) || v < 0) { toast('Informe o saldo do banco.', 'error'); return; }
+  if (!date) { toast('Informe a data.', 'error'); return; }
+  const diff = Math.round((v - window._invBal.saldo) * 100) / 100;
+  if (diff === 0) { toast('Saldo já está igual ao do sistema.'); closeModal(); return; }
+  try {
+    const { error } = await supabaseClient.from('investment_movements').insert({ investment_id: window._invBal.invId, kind: 'rendimento', amount: diff, move_date: date, notes: 'Atualização de saldo' });
+    if (error) throw error;
+    toast(`Rendimento de ${formatMoney(diff)} registrado.`);
+    closeModal();
+    await loadInvestments();
+    render();
+  } catch (err) { toast('Erro: ' + err.message, 'error'); }
+}
+
+async function deleteInvMove(id){
+  const m = state.investmentMoves.find(x => x.id === id);
+  if (!m || !confirm('Excluir esta movimentação?')) return;
+  let alsoTx = false;
+  if (m.transaction_id) alsoTx = confirm('Essa movimentação está ligada a um lançamento no fluxo de caixa.\n\nOK = excluir também o lançamento\nCancelar = manter o lançamento');
+  try {
+    const { error } = await supabaseClient.from('investment_movements').delete().eq('id', id);
+    if (error) throw error;
+    if (alsoTx) await supabaseClient.from('transactions').delete().eq('id', m.transaction_id);
+    toast('Movimentação excluída.');
+    if (alsoTx) await loadEntityData();
+    await loadInvestments();
+    render();
+  } catch (err) { toast('Erro ao excluir: ' + err.message, 'error'); }
 }
 
 /* ============================================================
