@@ -2647,6 +2647,8 @@ function renderVisaoCaixa(){
       `;
     })()}
 
+    ${invOverviewHtml()}
+
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px;">
       <div class="panel">
         <div class="panel-header"><div class="panel-title">Evolução da Receita</div></div>
@@ -5888,6 +5890,60 @@ function invCardInfo(inv, st){
   const liberado = st.saldo * Number(inv.limit_pct || 100) / 100;
   const usado = getCardUsed(card.id);
   return { card, liberado, usado, folga: liberado - usado, limiteCadastrado: Number(card.limit_amount) };
+}
+
+// Bloco "Investimentos" da Visão Caixa. Carrega os dados sozinho na primeira vez.
+function invOverviewHtml(){
+  const entity = currentEntity();
+  if (!entity) return '';
+  if (window._invLoadedFor !== entity.id) {
+    if (!window._invLoading) {
+      window._invLoading = true;
+      loadInvestments().then(() => { window._invLoading = false; if (state.page === 'visaocaixa') render(); });
+    }
+    return '';
+  }
+  if (window._invError || state.investments.length === 0) return '';
+  const all = state.investments.map(i => ({ inv: i, st: invStats(i) }));
+  const saldo = all.reduce((s, x) => s + x.st.saldo, 0);
+  const capital = all.reduce((s, x) => s + x.st.capital, 0);
+  const rend = all.reduce((s, x) => s + x.st.rendimento, 0);
+  const cards = all.map(x => invCardInfo(x.inv, x.st)).filter(Boolean);
+  const liberado = cards.reduce((s, c) => s + c.liberado, 0);
+  const usado = cards.reduce((s, c) => s + c.usado, 0);
+  const folga = liberado - usado;
+  const caixa = computeCashPosition().saldoHoje;
+  const pct = capital > 0 ? (rend / capital) * 100 : 0;
+  return `
+    <div style="margin-bottom:14px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; padding-left:2px;">
+        <div style="font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; color:var(--text-faint); font-weight:600;">Investimentos — posição atual</div>
+        <button class="btn btn-ghost btn-sm" onclick="setPage('investimentos')" style="font-size:11px;">ver detalhes →</button>
+      </div>
+      <div class="kpi-row kpi-row-compact">
+        <div class="kpi-compact kpi-card">
+          <div class="kpi-label">Saldo investido</div>
+          <div class="kpi-value positive">${formatMoney(saldo)}</div>
+          <div class="kpi-sub">${all.length} investimento(s) · capital ${formatMoney(capital)}</div>
+        </div>
+        <div class="kpi-compact kpi-card">
+          <div class="kpi-label">Rendimento acumulado</div>
+          <div class="kpi-value ${rend >= 0 ? 'positive' : 'negative'}">${formatMoney(rend)}</div>
+          <div class="kpi-sub">${pct.toFixed(2).replace('.', ',')}% sobre o capital</div>
+        </div>
+        ${cards.length ? `
+        <div class="kpi-compact kpi-card" style="border-top:3px solid ${folga >= 0 ? 'var(--pj)' : 'var(--danger)'};">
+          <div class="kpi-label">Limite liberado (cartão)</div>
+          <div class="kpi-value">${formatMoney(liberado)}</div>
+          <div class="kpi-sub" style="${folga < 0 ? 'color:var(--danger);' : ''}">usado ${formatMoney(usado)} · ${folga >= 0 ? `folga ${formatMoney(folga)}` : `faltam ${formatMoney(-folga)}`}</div>
+        </div>` : ''}
+        <div class="kpi-compact kpi-card">
+          <div class="kpi-label">Caixa + investido</div>
+          <div class="kpi-value ${caixa + saldo >= 0 ? 'positive' : 'negative'}">${formatMoney(caixa + saldo)}</div>
+          <div class="kpi-sub">caixa ${formatMoney(caixa)} + investido</div>
+        </div>
+      </div>
+    </div>`;
 }
 
 function renderInvestimentos(){
