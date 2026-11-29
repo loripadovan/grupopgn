@@ -10330,11 +10330,11 @@ function openTransactionModal(transactionId = null){
           <div class="field-row">
             <div class="field">
               <label for="txAmount">Valor (R$)</label>
-              <input type="number" id="txAmount" step="0.01" min="0" placeholder="0,00" value="${editing ? editing.amount : ''}" ${isLocked ? 'disabled' : ''}>
+              <input type="number" id="txAmount" step="0.01" min="0" placeholder="0,00" value="${editing ? editing.amount : ''}" ${isLocked ? 'disabled' : ''} oninput="updateTxRepeatPreview()">
             </div>
             <div class="field">
               <label for="txDate">Data</label>
-              <input type="date" id="txDate" value="${editing ? editing.date_competencia : today}" ${isLocked ? 'disabled' : ''}>
+              <input type="date" id="txDate" value="${editing ? editing.date_competencia : today}" ${isLocked ? 'disabled' : ''} onchange="updateTxRepeatPreview()">
             </div>
             <div class="field">
               <label for="txDueDate">Vencimento original <span style="font-size:10px; color:var(--text-faint);">(opcional)</span></label>
@@ -10368,6 +10368,36 @@ function openTransactionModal(transactionId = null){
               </select>
             </div>
           </div>
+
+          ${!editing ? `
+          <div style="border:1px dashed var(--border); border-radius:var(--radius-sm); padding:10px 12px; margin-bottom:12px;">
+            <div class="field" style="margin:0;">
+              <label for="txRepeat">Repetição</label>
+              <select id="txRepeat" onchange="onTxRepeatChange()">
+                <option value="nao">Lançamento único</option>
+                <option value="mensal">Repetir todo mês (parcelado / recorrente)</option>
+              </select>
+            </div>
+            <div id="txRepeatBox" style="display:none; margin-top:10px;">
+              <div class="field-row">
+                <div class="field">
+                  <label for="txRepeatN">Quantos meses (contando o 1º)</label>
+                  <input type="number" id="txRepeatN" min="2" max="60" value="12" oninput="updateTxRepeatPreview()">
+                </div>
+                <div class="field">
+                  <label for="txRepeatMode">O valor informado é…</label>
+                  <select id="txRepeatMode" onchange="updateTxRepeatPreview()">
+                    <option value="mes">o valor de CADA mês</option>
+                    <option value="total">o TOTAL (dividido pelos meses)</option>
+                  </select>
+                </div>
+              </div>
+              <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; cursor:pointer;">
+                <input type="checkbox" id="txRepeatNumber" checked style="width:15px; height:15px;" onchange="updateTxRepeatPreview()"> Numerar na descrição (ex.: Contabilidade (1/12))
+              </label>
+              <div id="txRepeatPreview" style="font-size:12px; color:var(--text-dim); margin-top:8px; line-height:1.5;"></div>
+            </div>
+          </div>` : ''}
 
           <div id="bridgeNoteHost"></div>
           ${renderAttachmentField(editing?.attachment_base64 || null, editing?.attachment_name || null)}
@@ -10525,6 +10555,47 @@ function updateBridgeNote(){
 /* ============================================================
    SUBMIT: cria a transação (+ espelho, se aplicável)
    ============================================================ */
+/* ---------- repetição mensal de lançamento ---------- */
+function txBuildRecurrence(base, n, totalMode, numerar){
+  const rows = [];
+  const per = Math.round((base.amount / n) * 100) / 100;
+  for (let i = 0; i < n; i++) {
+    const date = addMonthsStr(base.date_competencia, i);
+    const amount = totalMode ? (i === n - 1 ? Math.round((base.amount - per * (n - 1)) * 100) / 100 : per) : base.amount;
+    const status = i === 0 ? base.status : 'previsto';
+    rows.push({
+      ...base,
+      description: numerar ? `${base.description} (${i + 1}/${n})` : base.description,
+      amount, date_competencia: date, status,
+      date_realizado: status === 'realizado' ? date : null,
+      original_due_date: base.original_due_date ? addMonthsStr(base.original_due_date, i) : null,
+      attachment_base64: i === 0 ? base.attachment_base64 : null,
+      attachment_name: i === 0 ? base.attachment_name : null,
+    });
+  }
+  return rows;
+}
+
+function onTxRepeatChange(){
+  const on = document.getElementById('txRepeat').value === 'mensal';
+  document.getElementById('txRepeatBox').style.display = on ? 'block' : 'none';
+  updateTxRepeatPreview();
+}
+
+function updateTxRepeatPreview(){
+  const host = document.getElementById('txRepeatPreview');
+  if (!host || document.getElementById('txRepeat').value !== 'mensal') return;
+  const n = parseInt(document.getElementById('txRepeatN').value);
+  const amount = parseFloat(document.getElementById('txAmount').value);
+  const date = document.getElementById('txDate').value;
+  if (!(n >= 2 && n <= 60) || !(amount > 0) || !date) { host.textContent = 'Preencha valor, data e a quantidade de meses (2 a 60) para ver o resumo.'; return; }
+  const totalMode = document.getElementById('txRepeatMode').value === 'total';
+  const per = totalMode ? amount / n : amount;
+  const total = totalMode ? amount : amount * n;
+  host.innerHTML = `Serão criados <strong>${n} lançamentos</strong> de <strong>${formatMoney(per)}</strong>, de ${formatDate(date)} a ${formatDate(addMonthsStr(date, n - 1))} · total <strong>${formatMoney(total)}</strong>.<br>
+    O 1º usa o status escolhido acima; os demais ficam como <strong>Previsto</strong>.`;
+}
+
 async function submitTransaction(){
   const entity = currentEntity();
   const editingId = window._editingTxId;
@@ -10580,8 +10651,28 @@ async function submitTransaction(){
     original_due_date: document.getElementById('txDueDate')?.value || null,
   };
 
+  const repeat = !editing && document.getElementById('txRepeat')?.value === 'mensal';
+  let repN = 1;
+  if (repeat) {
+    repN = parseInt(document.getElementById('txRepeatN').value);
+    if (!(repN >= 2 && repN <= 60)) { toast('Informe de 2 a 60 meses para a repetição.', 'error'); return; }
+  }
+
   try {
-    if (editing) {
+    if (repeat) {
+      const rows = txBuildRecurrence(payload, repN, document.getElementById('txRepeatMode').value === 'total', document.getElementById('txRepeatNumber').checked);
+      if (isBridge) {   // pró-labore: cada mês precisa do seu espelho na PF
+        for (const r of rows) {
+          const { data: ins, error } = await supabaseClient.from('transactions').insert(r).select().single();
+          if (error) throw error;
+          await createMirrorTransaction(ins);
+        }
+      } else {
+        const { error } = await supabaseClient.from('transactions').insert(rows);
+        if (error) throw error;
+      }
+      toast(`${rows.length} lançamentos criados (${formatDate(rows[0].date_competencia)} a ${formatDate(rows[rows.length - 1].date_competencia)}).`);
+    } else if (editing) {
       const { error } = await supabaseClient.from('transactions').update(payload).eq('id', editingId);
       if (error) throw error;
       toast('Lançamento atualizado.');
