@@ -2826,16 +2826,44 @@ function renderMonthlyBarChart(mode){
               → [Geração de Caixa (acumulado)]
    ============================================================ */
 
-const BUDGET_MONTHS = (()=>{
-  const months = [];
-  for (let i = 0; i < 13; i++){
-    const d = new Date(2026, 5 + i, 1); // Jun/26 = index 5
-    const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
-    const label = `${MONTH_NAMES[d.getMonth()].slice(0,3)}/${String(d.getFullYear()).slice(2)}`;
-    months.push({ key, label });
-  }
-  return months;
-})();
+// Provisão anual: janeiro a dezembro do ano selecionado (window._budgetYear)
+function budgetMonthsForYear(y){
+  return Array.from({ length: 12 }, (_, i) => ({
+    key: `${y}-${String(i + 1).padStart(2, '0')}`,
+    label: `${MONTH_NAMES[i].slice(0, 3)}/${String(y).slice(2)}`,
+  }));
+}
+window._budgetYear = new Date().getFullYear();
+let BUDGET_MONTHS = budgetMonthsForYear(window._budgetYear);
+const BUDGET_BASE_KEY = '2026-06';   // mês em que o saldo inicial da provisão entra no caixa acumulado
+
+function setBudgetYear(y){
+  window._budgetYear = Number(y);
+  BUDGET_MONTHS = budgetMonthsForYear(window._budgetYear);
+  window._ovr_month = null;
+  render();
+}
+
+// n meses a partir de um mês inicial (pode atravessar o fim do ano)
+function budgetKeysFrom(startKey, n){
+  let [y, m] = startKey.split('-').map(Number);
+  const out = [];
+  for (let i = 0; i < n; i++) { out.push(`${y}-${String(m).padStart(2, '0')}`); m++; if (m > 12) { m = 1; y++; } }
+  return out;
+}
+
+function budgetYearBar(){
+  const y = window._budgetYear, cur = new Date().getFullYear();
+  const years = []; for (let v = 2025; v <= cur + 4; v++) years.push(v);
+  return `
+    <div style="display:flex; align-items:center; gap:4px; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-sm); padding:4px;">
+      <button class="btn btn-ghost btn-sm" onclick="setBudgetYear(${y - 1})" title="Ano anterior">‹</button>
+      <select onchange="setBudgetYear(this.value)" style="font-family:var(--font-display); font-weight:600; font-size:13px; border:none; background:transparent; padding:2px 6px;">
+        ${years.map(v => `<option value="${v}" ${v === y ? 'selected' : ''}>${v}</option>`).join('')}
+      </select>
+      <button class="btn btn-ghost btn-sm" onclick="setBudgetYear(${y + 1})" title="Próximo ano">›</button>
+    </div>`;
+}
 
 const BUDGET_GROUPS = [
   { key: 'receita',              label: 'Receita',                  flow: 1  },
@@ -2854,37 +2882,39 @@ function getBudgetVal(itemId, monthKey){
 
 function computeBudgetKPIs(){
   // Retorna { monthKey: { receitaTotal, deducaoAuto, margemBruta, resultadoOp, resultadoLiq, geracaoCaixa } }
+  // só para os 12 meses do ano selecionado; o caixa acumulado considera os meses anteriores desde o mês-base.
   const kpis = {};
   const initialBalance = state.budgetSettings?.initial_cash_balance || 0;
   const deductionPct = Number(state.budgetSettings?.deduction_pct ?? 6) / 100;
-  let accumulated = initialBalance;
+  const year = window._budgetYear;
+  const yearKeys = new Set(budgetMonthsForYear(year).map(m => m.key));
+  const startKey = `${year}-01` < BUDGET_BASE_KEY ? `${year}-01` : BUDGET_BASE_KEY;
+  const nMonths = (year - Number(startKey.slice(0, 4))) * 12 + 12 - (Number(startKey.slice(5, 7)) - 1);
+  const keys = budgetKeysFrom(startKey, nMonths);
 
-  // Calcula receita total por mês primeiro (precisamos do mês anterior)
-  const receitaByMonth = {};
-  BUDGET_MONTHS.forEach(({ key }) => {
-    receitaByMonth[key] = state.budgetItems
-      .filter(i => i.group_type === 'receita')
-      .reduce((s, i) => s + getBudgetVal(i.id, key), 0);
-  });
+  const receitaOf = key => state.budgetItems
+    .filter(i => i.group_type === 'receita')
+    .reduce((s, i) => s + getBudgetVal(i.id, key), 0);
 
-  BUDGET_MONTHS.forEach(({ key }, idx) => {
+  let accumulated = 0;
+  keys.forEach((key, idx) => {
+    if (key === BUDGET_BASE_KEY) accumulated = initialBalance;
     const itemsByGroup = {};
     BUDGET_GROUPS.forEach(g => { itemsByGroup[g.key] = 0; });
     state.budgetItems.forEach(item => {
       itemsByGroup[item.group_type] = (itemsByGroup[item.group_type] || 0) + getBudgetVal(item.id, key);
     });
 
-    // Dedução automática = receita do mês anterior × %
-    // Junho/26 (primeiro mês) = zero (sem mês anterior no período)
-    const prevKey = idx > 0 ? BUDGET_MONTHS[idx - 1].key : null;
-    const deducaoAuto = prevKey ? receitaByMonth[prevKey] * deductionPct : 0;
+    // Dedução automática = receita do mês anterior × %. No mês-base (Jun/26) é zero.
+    const prevKey = idx > 0 ? keys[idx - 1] : null;
+    const deducaoAuto = (prevKey && key !== BUDGET_BASE_KEY) ? receitaOf(prevKey) * deductionPct : 0;
 
     const receitaTotal = itemsByGroup.receita;
     const margemBruta = receitaTotal - deducaoAuto - itemsByGroup.custos_variaveis;
     const resultadoOp = margemBruta - itemsByGroup.custos_operacionais;
     const resultadoLiq = resultadoOp + itemsByGroup.entradas_nao_op - itemsByGroup.saidas_nao_op;
     accumulated += resultadoLiq;
-    kpis[key] = { receitaTotal, deducaoAuto, margemBruta, resultadoOp, resultadoLiq, geracaoCaixa: accumulated };
+    if (yearKeys.has(key)) kpis[key] = { receitaTotal, deducaoAuto, margemBruta, resultadoOp, resultadoLiq, geracaoCaixa: accumulated };
   });
 
   return kpis;
@@ -3005,6 +3035,7 @@ function renderOrcadoVsRealizado(){
   const realRL = mk => realMB(mk) - getRealizado('custos_operacionais',mk) + getRealizado('entradas_nao_op',mk) - getRealizado('saidas_nao_op',mk);
 
   return `
+    <div style="margin-bottom:12px;">${budgetYearBar()}</div>
     <!-- Seletor de mês -->
     <div style="display:flex; align-items:center; gap:8px; margin-bottom:18px; flex-wrap:wrap;">
       <span style="font-size:12px; color:var(--text-faint);">Período:</span>
@@ -3133,7 +3164,8 @@ function renderOrcamento(){
 
   return `
     <div style="display:flex; gap:10px; align-items:center; margin-bottom:18px; flex-wrap:wrap;">
-      <div style="font-size:12.5px; color:var(--text-faint);">Jun/2026 – Jun/2027 · 13 meses</div>
+      ${budgetYearBar()}
+      <div style="font-size:12.5px; color:var(--text-faint);">Janeiro a Dezembro de ${window._budgetYear}</div>
       <button class="btn btn-ghost btn-sm" onclick="exportOrcamento()" style="border:1px solid var(--border);">🖨 Exportar</button>
       <div class="bridge-note" style="flex:1; margin:0;">
         <span>ℹ</span>
@@ -3303,8 +3335,7 @@ async function submitBudgetItem(editingId){
 
       // Insere/soma valores nos meses escolhidos
       if (amount > 0 && startMonth) {
-        const startIdx = BUDGET_MONTHS.findIndex(m => m.key === startMonth);
-        const monthsToFill = BUDGET_MONTHS.slice(startIdx, startIdx + nMonths);
+        const monthsToFill = budgetKeysFrom(startMonth, nMonths).map(key => ({ key }));
 
         // Para cada mês, soma com o valor já existente (upsert somando)
         const upsertRows = await Promise.all(monthsToFill.map(async m => {
@@ -3368,7 +3399,7 @@ function openBudgetValueModal(itemId, monthKey){
           </div>
           <div class="field" style="display:flex; align-items:center; gap:10px;">
             <input type="checkbox" id="bvApplyAll" style="width:16px; height:16px;">
-            <label for="bvApplyAll" style="margin:0; cursor:pointer; font-size:13px;">Aplicar esse valor em todos os 13 meses</label>
+            <label for="bvApplyAll" style="margin:0; cursor:pointer; font-size:13px;">Aplicar esse valor em todos os 12 meses de ${window._budgetYear}</label>
           </div>
         </div>
         <div class="modal-footer">
@@ -3500,7 +3531,7 @@ function exportOrcamento(){
     </style>
   </head><body>
     <h1>Provisão Orçamentária — ${entity?.name||'Grupo PGN Participações Ltda.'}</h1>
-    <div class="sub">Jun/2026 – Jun/2027 · Saldo inicial: ${fmt(initialBalance)} · Dedução: ${deductionPct}% · Gerado em ${new Date().toLocaleDateString('pt-BR')}</div>
+    <div class="sub">${BUDGET_MONTHS[0].label} – ${BUDGET_MONTHS[11].label} · Saldo inicial: ${fmt(initialBalance)} · Dedução: ${deductionPct}% · Gerado em ${new Date().toLocaleDateString('pt-BR')}</div>
     <table>
       <thead><tr>
         <th style="text-align:left;padding:5px 10px;font-size:10px;background:#1E3A6E;color:#fff;min-width:160px;">Item</th>
