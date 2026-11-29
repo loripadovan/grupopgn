@@ -10317,6 +10317,11 @@ function openTransactionModal(transactionId = null){
             </div>
           ` : ''}
 
+          ${(editing && editing.recurrence_id && txSeries(editing).length > 1) ? `
+            <div style="padding:8px 10px; margin-bottom:12px; border-radius:6px; background:var(--bg-elevated); font-size:12px; color:var(--text-dim);">
+              🔁 Faz parte de uma série de <strong>${txSeries(editing).length}</strong> lançamentos mensais. Ao salvar ou excluir, você escolhe se vale só para este, para este e os próximos ou para todos.
+            </div>` : ''}
+
           <div class="flow-toggle" id="flowToggle">
             <button type="button" class="${(!editing || editing.flow_type==='entrada') ? 'active' : ''} in" data-flow="entrada" onclick="setTxFlow('entrada')" ${isLocked ? 'disabled' : ''}>↓ Entrada</button>
             <button type="button" class="${editing && editing.flow_type==='saida' ? 'active' : ''} out" data-flow="saida" onclick="setTxFlow('saida')" ${isLocked ? 'disabled' : ''}>↑ Saída</button>
@@ -10556,7 +10561,7 @@ function updateBridgeNote(){
    SUBMIT: cria a transação (+ espelho, se aplicável)
    ============================================================ */
 /* ---------- repetição mensal de lançamento ---------- */
-function txBuildRecurrence(base, n, totalMode, numerar){
+function txBuildRecurrence(base, n, totalMode, numerar, recurrenceId){
   const rows = [];
   const per = Math.round((base.amount / n) * 100) / 100;
   for (let i = 0; i < n; i++) {
@@ -10571,6 +10576,7 @@ function txBuildRecurrence(base, n, totalMode, numerar){
       original_due_date: base.original_due_date ? addMonthsStr(base.original_due_date, i) : null,
       attachment_base64: i === 0 ? base.attachment_base64 : null,
       attachment_name: i === 0 ? base.attachment_name : null,
+      ...(recurrenceId ? { recurrence_id: recurrenceId } : {}),
     });
   }
   return rows;
@@ -10594,6 +10600,76 @@ function updateTxRepeatPreview(){
   const total = totalMode ? amount : amount * n;
   host.innerHTML = `Serão criados <strong>${n} lançamentos</strong> de <strong>${formatMoney(per)}</strong>, de ${formatDate(date)} a ${formatDate(addMonthsStr(date, n - 1))} · total <strong>${formatMoney(total)}</strong>.<br>
     O 1º usa o status escolhido acima; os demais ficam como <strong>Previsto</strong>.`;
+}
+
+/* ---------- séries: escolher o alcance da alteração ---------- */
+function txSeries(tx){
+  if (!tx || !tx.recurrence_id) return [];
+  return state.transactions.filter(t => t.recurrence_id === tx.recurrence_id)
+    .sort((a, b) => a.date_competencia.localeCompare(b.date_competencia) || String(a.id).localeCompare(String(b.id)));
+}
+
+// devolve 'one' | 'following' | 'all' (ou null se cancelar)
+function askRecurrenceScope(kind, ser, tx){
+  return new Promise(resolve => {
+    const idx = ser.findIndex(t => t.id === tx.id);
+    const del = kind === 'delete';
+    const ov = document.createElement('div');
+    ov.className = 'modal-overlay';
+    ov.style.zIndex = '10000';
+    const done = v => { ov.remove(); resolve(v); };
+    ov.innerHTML = `
+      <div class="modal" style="max-width:440px;">
+        <div class="modal-header"><div class="modal-title">${del ? 'Excluir' : 'Salvar alterações em'} lançamento repetido</div></div>
+        <div class="modal-body">
+          <div style="font-size:12.5px; color:var(--text-dim); margin-bottom:10px;">Este lançamento é o <strong>${idx + 1}º de ${ser.length}</strong> da série. ${del ? 'O que excluir?' : 'Onde aplicar a alteração?'}</div>
+          <label style="display:flex; gap:8px; align-items:center; padding:8px 4px; cursor:pointer;"><input type="radio" name="recScope" value="one" checked> Somente este</label>
+          <label style="display:flex; gap:8px; align-items:center; padding:8px 4px; cursor:pointer;"><input type="radio" name="recScope" value="following"> Este e os próximos <span style="color:var(--text-faint); font-size:12px;">(${ser.length - idx})</span></label>
+          <label style="display:flex; gap:8px; align-items:center; padding:8px 4px; cursor:pointer;"><input type="radio" name="recScope" value="all"> Todos desde o início <span style="color:var(--text-faint); font-size:12px;">(${ser.length})</span></label>
+          <div style="font-size:11.5px; color:var(--text-faint); margin-top:8px;">
+            ${del ? 'Lançamentos já realizados dentro do alcance também serão excluídos.' : 'Valem para os outros: descrição, valor, categoria, conta e (se você mudou) a data, mantendo o intervalo mensal. O status de cada um não muda. Lançamentos já realizados dentro do alcance também serão alterados.'}
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-ghost" id="recScopeCancel">Cancelar</button>
+          <button class="btn ${del ? '' : 'btn-primary ' + state.entityKind}" id="recScopeOk" ${del ? 'style="background:var(--danger); border-color:var(--danger); color:#fff;"' : ''}>${del ? 'Excluir' : 'Aplicar'}</button>
+        </div>
+      </div>`;
+    document.body.appendChild(ov);
+    ov.querySelector('#recScopeCancel').onclick = () => done(null);
+    ov.querySelector('#recScopeOk').onclick = () => done(ov.querySelector('input[name=recScope]:checked').value);
+  });
+}
+
+async function applySeriesEdit(editing, payload, scope){
+  const ser = txSeries(editing);
+  const idx = ser.findIndex(t => t.id === editing.id);
+  const targets = scope === 'all' ? ser : ser.slice(idx);
+  const numbered = /\s\(\d+\/\d+\)\s*$/.test(editing.description) || /\s\(\d+\/\d+\)\s*$/.test(payload.description);
+  const base = payload.description.replace(/\s*\(\d+\/\d+\)\s*$/, '').trim();
+  const dateChanged = payload.date_competencia !== editing.date_competencia;
+  const results = await Promise.all(targets.map(t => {
+    const pos = ser.findIndex(x => x.id === t.id);
+    const description = numbered ? `${base} (${pos + 1}/${ser.length})` : base;
+    if (t.id === editing.id) return supabaseClient.from('transactions').update({ ...payload, description }).eq('id', t.id);
+    const upd = { description, amount: payload.amount, category_id: payload.category_id, account_id: payload.account_id };
+    if (dateChanged) upd.date_competencia = addMonthsStr(payload.date_competencia, pos - idx);
+    return supabaseClient.from('transactions').update(upd).eq('id', t.id);
+  }));
+  const bad = results.find(r => r.error);
+  if (bad) throw bad.error;
+  return targets.length;
+}
+
+async function deleteSeries(tx, scope){
+  const ser = txSeries(tx);
+  const idx = ser.findIndex(t => t.id === tx.id);
+  const targets = scope === 'all' ? ser : scope === 'following' ? ser.slice(idx) : [tx];
+  const ids = new Set(targets.map(t => t.id));
+  targets.forEach(t => { if (t.mirror_transaction_id) ids.add(t.mirror_transaction_id); });
+  const { error } = await supabaseClient.from('transactions').delete().in('id', [...ids]);
+  if (error) throw error;
+  return targets.length;
 }
 
 async function submitTransaction(){
@@ -10658,20 +10734,35 @@ async function submitTransaction(){
     if (!(repN >= 2 && repN <= 60)) { toast('Informe de 2 a 60 meses para a repetição.', 'error'); return; }
   }
 
+  let scope = 'one';
+  if (editing && editing.recurrence_id && txSeries(editing).length > 1) {
+    scope = await askRecurrenceScope('edit', txSeries(editing), editing);
+    if (!scope) return;
+  }
+
   try {
     if (repeat) {
-      const rows = txBuildRecurrence(payload, repN, document.getElementById('txRepeatMode').value === 'total', document.getElementById('txRepeatNumber').checked);
+      const mode = document.getElementById('txRepeatMode').value === 'total', num = document.getElementById('txRepeatNumber').checked;
+      let rows = txBuildRecurrence(payload, repN, mode, num, crypto.randomUUID());
+      let noSeries = false;
+      const stripSeries = () => { rows = txBuildRecurrence(payload, repN, mode, num, null); noSeries = true; };
+      const missingCol = e => /recurrence_id/.test(e?.message || '');
       if (isBridge) {   // pró-labore: cada mês precisa do seu espelho na PF
-        for (const r of rows) {
-          const { data: ins, error } = await supabaseClient.from('transactions').insert(r).select().single();
+        for (let i = 0; i < rows.length; i++) {
+          let { data: ins, error } = await supabaseClient.from('transactions').insert(rows[i]).select().single();
+          if (error && missingCol(error) && i === 0) { stripSeries(); ({ data: ins, error } = await supabaseClient.from('transactions').insert(rows[i]).select().single()); }
           if (error) throw error;
           await createMirrorTransaction(ins);
         }
       } else {
-        const { error } = await supabaseClient.from('transactions').insert(rows);
+        let { error } = await supabaseClient.from('transactions').insert(rows);
+        if (error && missingCol(error)) { stripSeries(); ({ error } = await supabaseClient.from('transactions').insert(rows)); }
         if (error) throw error;
       }
-      toast(`${rows.length} lançamentos criados (${formatDate(rows[0].date_competencia)} a ${formatDate(rows[rows.length - 1].date_competencia)}).`);
+      toast(`${rows.length} lançamentos criados (${formatDate(rows[0].date_competencia)} a ${formatDate(rows[rows.length - 1].date_competencia)}).` + (noSeries ? ' Rode a migração migration_recurrence.sql para poder editar/excluir a série de uma vez.' : ''));
+    } else if (editing && scope !== 'one') {
+      const n = await applySeriesEdit(editing, payload, scope);
+      toast(`${n} lançamentos da série atualizados.`);
     } else if (editing) {
       const { error } = await supabaseClient.from('transactions').update(payload).eq('id', editingId);
       if (error) throw error;
@@ -10701,6 +10792,19 @@ async function submitTransaction(){
 async function deleteTransaction(id){
   const tx = state.transactions.find(t => t.id === id);
   if (!tx) return;
+
+  if (tx.recurrence_id && txSeries(tx).length > 1) {
+    const scope = await askRecurrenceScope('delete', txSeries(tx), tx);
+    if (!scope) return;
+    try {
+      const n = await deleteSeries(tx, scope);
+      toast(`${n} lançamento(s) excluído(s).`);
+      closeModal();
+      await loadEntityData();
+      render();
+    } catch (err) { toast('Erro ao excluir: ' + err.message, 'error'); }
+    return;
+  }
 
   const hasMirror = !!tx.mirror_transaction_id;
   const confirmMsg = hasMirror
