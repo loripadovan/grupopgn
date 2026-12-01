@@ -6821,8 +6821,10 @@ function openExportFluxoModal(){
   const kind = state.entityKind;
   const entity = currentEntity();
   const now = new Date();
-  const thisYear  = now.getFullYear();
-  const thisMonth = String(now.getMonth()+1).padStart(2,'0');
+  const py = state.period?.year ?? now.getFullYear();
+  const pm = state.period?.month ?? (now.getMonth() + 1);
+  const defFrom = `${py}-${String(pm).padStart(2,'0')}-01`;
+  const defTo   = `${py}-${String(pm).padStart(2,'0')}-${String(new Date(py, pm, 0).getDate()).padStart(2,'0')}`;
 
   const host = document.getElementById('modal-host');
   host.innerHTML = `
@@ -6836,12 +6838,20 @@ function openExportFluxoModal(){
           <div class="field-row">
             <div class="field">
               <label for="efDateFrom">De</label>
-              <input type="date" id="efDateFrom" value="${thisYear}-${thisMonth}-01">
+              <input type="date" id="efDateFrom" value="${defFrom}">
             </div>
             <div class="field">
               <label for="efDateTo">Até</label>
-              <input type="date" id="efDateTo" value="${thisYear}-${thisMonth}-31">
+              <input type="date" id="efDateTo" value="${defTo}">
             </div>
+          </div>
+          <div class="field">
+            <label for="efStatus">Status</label>
+            <select id="efStatus">
+              <option value="">Todos (realizados e previstos)</option>
+              <option value="realizado">Só realizados</option>
+              <option value="previsto">Só previstos</option>
+            </select>
           </div>
           <div class="field">
             <label style="display:flex; align-items:center; gap:8px;">
@@ -6850,11 +6860,12 @@ function openExportFluxoModal(){
             </label>
           </div>
           <div style="font-size:11.5px; color:var(--text-faint);">
-            Gera um PDF com resumo por categoria e extrato detalhado de todos os lançamentos do período.
+            <strong>PDF:</strong> resumo por categoria + extrato detalhado. <strong>Excel:</strong> planilha com todos os lançamentos (filtráveis) e uma aba de resumo por categoria.
           </div>
         </div>
         <div class="modal-footer">
           <button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
+          <button class="btn btn-ghost" style="border:1px solid var(--border);" onclick="exportFluxoExcel()">⬇ Baixar Excel</button>
           <button class="btn btn-primary ${kind}" onclick="exportFluxoCaixa()">Gerar PDF</button>
         </div>
       </div>
@@ -6865,25 +6876,96 @@ function openExportFluxoModal(){
   });
 }
 
-function exportFluxoCaixa(){
-  const entity = currentEntity();
+// lançamentos escolhidos no modal de exportação (período, status, transferências)
+function fluxoSelection(){
   const dateFrom = document.getElementById('efDateFrom').value;
   const dateTo   = document.getElementById('efDateTo').value;
   const includeTransfers = document.getElementById('efIncludeTransfers').checked;
-
-  if (!dateFrom || !dateTo) { toast('Informe o período.', 'error'); return; }
-
-  const isTransfer = t => !!t.mirror_transaction_id ||
-    t.categories?.name === 'Transferência Enviada' ||
-    t.categories?.name === 'Transferência Recebida';
-
+  const status = document.getElementById('efStatus')?.value || '';
+  if (!dateFrom || !dateTo) { toast('Informe o período.', 'error'); return null; }
+  if (dateFrom > dateTo) { toast('A data inicial é maior que a final.', 'error'); return null; }
   const txs = state.transactions
     .filter(t => {
-      if (t.date_competencia < dateFrom || t.date_competencia > dateTo) return false;
-      if (!includeTransfers && isTransfer(t)) return false;
+      if (!t.date_competencia || t.date_competencia < dateFrom || t.date_competencia > dateTo) return false;
+      if (status && t.status !== status) return false;
+      if (!includeTransfers && isTransferTx(t)) return false;
       return true;
     })
     .sort((a,b) => a.date_competencia.localeCompare(b.date_competencia));
+  return { entity: currentEntity(), dateFrom, dateTo, txs };
+}
+
+// planilha Excel: aba "Lançamentos" (uma linha por lançamento, com totais) + aba "Resumo por categoria"
+async function exportFluxoExcel(){
+  const sel = fluxoSelection();
+  if (!sel) return;
+  const { entity, dateFrom, dateTo, txs } = sel;
+  if (txs.length === 0) { toast('Nenhum lançamento no período escolhido.', 'error'); return; }
+  const accName = id => state.accounts.find(a => a.id === id)?.name || '';
+  // data como número de série do Excel (sem depender de fuso horário)
+  const toDate = d => d ? Math.round((Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) - Date.UTC(1899, 11, 30)) / 86400000) : '';
+  const head = ['Data (competência)', 'Vencimento original', 'Realizado em', 'Descrição', 'Grupo', 'Categoria', 'Conta', 'Tipo', 'Status', 'Entrada (R$)', 'Saída (R$)', 'Saldo acumulado (R$)'];
+  let acum = 0;
+  const rows = txs.map(t => {
+    const v = Number(t.amount), ent = t.flow_type === 'entrada';
+    acum += ent ? v : -v;
+    return [toDate(t.date_competencia), toDate(t.original_due_date), toDate(t.date_realizado), t.description || '',
+      t.categories?.groups?.name || '', t.categories?.name || '', accName(t.account_id),
+      ent ? 'Entrada' : 'Saída', t.status === 'realizado' ? 'Realizado' : 'Previsto',
+      ent ? v : '', ent ? '' : v, Math.round(acum * 100) / 100];
+  });
+  const totE = txs.filter(t => t.flow_type === 'entrada').reduce((s, t) => s + Number(t.amount), 0);
+  const totS = txs.filter(t => t.flow_type === 'saida').reduce((s, t) => s + Number(t.amount), 0);
+
+  // resumo por categoria
+  const res = {};
+  txs.forEach(t => {
+    const g = t.categories?.groups?.name || 'Sem grupo', c = t.categories?.name || 'Sem categoria', k = g + '|' + c;
+    if (!res[k]) res[k] = { g, c, e: 0, s: 0 };
+    if (t.flow_type === 'entrada') res[k].e += Number(t.amount); else res[k].s += Number(t.amount);
+  });
+  const resRows = Object.values(res).sort((a, b) => a.g.localeCompare(b.g) || a.c.localeCompare(b.c))
+    .map(r => [r.g, r.c, r.e || '', r.s || '', Math.round((r.e - r.s) * 100) / 100]);
+
+  const fname = `Lancamentos_${(entity?.name || 'Grupo PGN').replace(/[^\w]+/g, '_')}_${dateFrom}_a_${dateTo}`;
+  try {
+    await ccLoadXlsx();
+    const ws = XLSX.utils.aoa_to_sheet([head, ...rows, [], ['', '', '', 'TOTAIS', '', '', '', '', '', totE, totS, Math.round((totE - totS) * 100) / 100]]);
+    ws['!cols'] = [12, 14, 12, 42, 22, 26, 18, 9, 11, 14, 14, 18].map(w => ({ wch: w }));
+    ws['!autofilter'] = { ref: `A1:L${rows.length + 1}` };
+    ws['!freeze'] = { xSplit: 0, ySplit: 1 };
+    const range = XLSX.utils.decode_range(ws['!ref']);
+    for (let r = 1; r <= range.e.r; r++) {
+      [0, 1, 2].forEach(c => { const cell = ws[XLSX.utils.encode_cell({ r, c })]; if (cell && cell.t === 'n') cell.z = 'dd/mm/yyyy'; });
+      [9, 10, 11].forEach(c => { const cell = ws[XLSX.utils.encode_cell({ r, c })]; if (cell && cell.t === 'n') cell.z = '#,##0.00'; });
+    }
+    const ws2 = XLSX.utils.aoa_to_sheet([['Grupo', 'Categoria', 'Entradas (R$)', 'Saídas (R$)', 'Saldo (R$)'], ...resRows, [], ['', 'TOTAL', totE, totS, Math.round((totE - totS) * 100) / 100]]);
+    ws2['!cols'] = [24, 30, 16, 16, 16].map(w => ({ wch: w }));
+    const r2 = XLSX.utils.decode_range(ws2['!ref']);
+    for (let r = 1; r <= r2.e.r; r++) [2, 3, 4].forEach(c => { const cell = ws2[XLSX.utils.encode_cell({ r, c })]; if (cell && cell.t === 'n') cell.z = '#,##0.00'; });
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Lançamentos');
+    XLSX.utils.book_append_sheet(wb, ws2, 'Resumo por categoria');
+    XLSX.writeFile(wb, fname + '.xlsx');
+    toast(`Planilha gerada: ${txs.length} lançamentos.`);
+    closeModal();
+  } catch (err) {
+    // sem o leitor de Excel (sem internet): baixa um CSV que o Excel também abre
+    const q = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+    const fmtD = d => d ? d.split('-').reverse().join('/') : '';
+    const csv = [head, ...txs.map((t, i) => [fmtD(t.date_competencia), fmtD(t.original_due_date), fmtD(t.date_realizado), t.description || '', t.categories?.groups?.name || '', t.categories?.name || '', accName(t.account_id), rows[i][7], rows[i][8], String(rows[i][9]).replace('.', ','), String(rows[i][10]).replace('.', ','), String(rows[i][11]).replace('.', ',')])]
+      .map(r => r.map(q).join(';')).join('\r\n');
+    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname + '.csv'; a.click();
+    toast('Não foi possível gerar .xlsx agora; baixei em CSV (abre no Excel).');
+    closeModal();
+  }
+}
+
+function exportFluxoCaixa(){
+  const sel = fluxoSelection();
+  if (!sel) return;
+  const { entity, dateFrom, dateTo, txs } = sel;
 
   // ── Resumo por categoria ──────────────────────────────────────
   const resumo = {};
