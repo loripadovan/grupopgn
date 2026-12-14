@@ -7997,6 +7997,11 @@ const CRM_STAGES = [
 const CRM_CLOSED   = ['ganho','perdido'];
 const CRM_OPEN     = ['contatado','em_conversa','reuniao','proposta'];
 const CRM_CHANNELS = ['WhatsApp','Ligação','E-mail','Instagram','Reunião','Outro'];
+const CRM_PRODUCTS = ['Raio X Financeiro','Mentoria Caixa Estratégico','Programa Virada 90','Consultoria Financeira','Conselho Estratégico','Sistema Financeiro','Software CMV / Cardápio','Aula / Workshop','Investimento em SPE'];
+function crmProdsOf(c){ return Array.isArray(c && c.products) ? c.products.filter(Boolean) : []; }
+function crmProductList(){
+  return [...new Set([...CRM_PRODUCTS, ...state.crmContacts.flatMap(crmProdsOf)])].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+}
 const CRM_SEGMENTS = ['Alimentação','Automotivo','Beleza e estética','Construção e imóveis','Educação','Indústria','Moda e varejo','Saúde','Serviços','Tecnologia'];
 
 function crmDateStr(d){
@@ -8033,13 +8038,14 @@ function crmFiltered(){
   const today = crmToday();
   return crmList().filter(c => {
     if (q) {
-      const hay = `${c.name || ''} ${c.contact_person || ''}`.toLowerCase();
+      const hay = `${c.name || ''} ${c.contact_person || ''} ${crmProdsOf(c).join(' ')}`.toLowerCase();
       const cn = (c.cnpj || '').replace(/\D/g, '');
       if (!hay.includes(q) && !(qDigits && cn.includes(qDigits))) return false;
     }
     if (f.porte && c.porte !== f.porte) return false;
     if (f.month && (c.diagnostic_date || '').slice(0, 7) !== f.month) return false;
     if (f.segment && (c.segment || '') !== f.segment) return false;
+    if (f.product && !crmProdsOf(c).includes(f.product)) return false;
     if (f.overdue && !crmIsOverdue(c, today)) return false;
     return true;
   });
@@ -8132,6 +8138,7 @@ function renderCrmCard(c){
       <div style="display:flex; gap:4px; flex-wrap:wrap; margin:5px 0 4px;">
         ${c.porte ? chip(c.porte) : ''}${c.segment ? chip(c.segment) : ''}
       </div>
+      ${crmProdsOf(c).length ? `<div style="display:flex; gap:4px; flex-wrap:wrap; margin:0 0 4px;">${crmProdsOf(c).map(p => `<span style="font-size:10px; padding:1px 6px; border-radius:99px; background:var(--bg-elevated); border:1px solid var(--pj); color:var(--pj); white-space:nowrap;">${escapeHtml(p)}</span>`).join('')}</div>` : ''}
       ${c.diagnostic_date ? `<div class="kanban-card-meta">Diagnóstico: ${formatDate(c.diagnostic_date)}</div>` : ''}
       ${c.last_contact_date ? `<div class="kanban-card-meta">Último contato: ${crmFmtShort(c.last_contact_date)}</div>` : ''}
       ${c.next_followup ? `<div style="font-size:11px; font-weight:600; margin-top:3px; color:${over ? 'var(--danger)' : 'var(--warn)'};">📅 ${crmFmtShort(c.next_followup)}${over ? ' · atrasado' : ''}</div>` : ''}
@@ -8178,7 +8185,7 @@ function renderCrmBoard(){
 
 function renderCrmFilterInfo(){
   const f = window._crmFilters || {};
-  const has = f.q || f.porte || f.month || f.segment || f.overdue;
+  const has = f.q || f.porte || f.month || f.segment || f.product || f.overdue;
   if (!has) return '';
   return `Mostrando <strong>${crmFiltered().length}</strong> de ${crmList().length} leads`;
 }
@@ -8198,8 +8205,9 @@ function renderCrm(){
   const months = [...new Set(all.map(c => (c.diagnostic_date || '').slice(0, 7)).filter(Boolean))].sort().reverse();
   const segs   = [...new Set(all.map(c => c.segment).filter(Boolean))].sort();
   const portes = [...new Set(all.map(c => c.porte).filter(Boolean))].sort();
+  const prodsAll = [...new Set(all.flatMap(crmProdsOf))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
   const monthLabel = k => { const [y, m] = k.split('-'); return `${MONTH_NAMES[Number(m) - 1]}/${y}`; };
-  const hasFilter = f.q || f.porte || f.month || f.segment || f.overdue;
+  const hasFilter = f.q || f.porte || f.month || f.segment || f.product || f.overdue;
 
   return `
     <div id="crmSummary">${renderCrmSummary()}</div>
@@ -8208,7 +8216,7 @@ function renderCrm(){
     <div class="panel" style="padding:12px 14px; margin-bottom:14px;">
       <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end;">
         <div class="field" style="margin:0; flex:2 1 220px;">
-          <label style="font-size:11px;">Buscar (nome ou CNPJ)</label>
+          <label style="font-size:11px;">Buscar (nome, CNPJ ou produto)</label>
           <input type="text" id="crmSearch" placeholder="Buscar..." value="${escapeHtml(f.q || '')}" oninput="setCrmFilter('q', this.value)" style="font-size:12.5px; padding:5px 8px;">
         </div>
         <div class="field" style="margin:0; flex:1 1 150px;">
@@ -8230,6 +8238,13 @@ function renderCrm(){
           <select onchange="setCrmFilter('segment', this.value)" style="font-size:12.5px; padding:5px 8px;">
             <option value="">Todos</option>
             ${segs.map(s => `<option value="${escapeHtml(s)}" ${f.segment === s ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field" style="margin:0; flex:1 1 170px;">
+          <label style="font-size:11px;">Produto</label>
+          <select onchange="setCrmFilter('product', this.value)" style="font-size:12.5px; padding:5px 8px;">
+            <option value="">Todos</option>
+            ${prodsAll.map(p => `<option value="${escapeHtml(p)}" ${f.product === p ? 'selected' : ''}>${escapeHtml(p)}</option>`).join('')}
           </select>
         </div>
         <button class="btn btn-sm ${f.overdue ? 'btn-primary pj' : 'btn-ghost'}" onclick="setCrmFilter('overdue', ${!f.overdue})" style="border:1px solid var(--border); white-space:nowrap;">⏰ Só atrasados</button>
@@ -8317,6 +8332,20 @@ function crmToggleLost(){
   if (n) n.style.opacity = CRM_CLOSED.includes(st) ? '.4' : '1';
 }
 
+function crmProdChip(name, checked){
+  return `<label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; padding:3px 9px; border:1px solid var(--border); border-radius:99px; cursor:pointer; user-select:none;">
+    <input type="checkbox" class="crm-prod-cb" value="${escapeHtml(name)}" ${checked ? 'checked' : ''} style="margin:0;">${escapeHtml(name)}</label>`;
+}
+function crmAddProduct(){
+  const inp = document.getElementById('crmProdNew');
+  const name = (inp?.value || '').trim();
+  if (!name) return;
+  const box = document.getElementById('crmProdBox');
+  const exists = [...box.querySelectorAll('.crm-prod-cb')].find(cb => cb.value.toLowerCase() === name.toLowerCase());
+  if (exists) exists.checked = true;
+  else box.insertAdjacentHTML('beforeend', crmProdChip(name, true));
+  inp.value = '';
+}
 function openCrmModal(contactId = null){
   const kind = state.entityKind;
   const c = contactId ? state.crmContacts.find(x => x.id === contactId) : null;
@@ -8403,6 +8432,16 @@ function openCrmModal(contactId = null){
               <input type="text" id="crmOrigin" placeholder="Sebrae, indicação, Instagram..." value="${c ? v('origin') : 'Manual'}">
             </div>
           </div>
+          <div class="field">
+            <label>Produto de interesse <span style="font-weight:400; color:var(--text-faint);">(pode marcar mais de um)</span></label>
+            <div id="crmProdBox" style="display:flex; flex-wrap:wrap; gap:6px; margin-top:4px;">
+              ${crmProductList().map(p => crmProdChip(p, crmProdsOf(c).includes(p))).join('')}
+            </div>
+            <div style="display:flex; gap:6px; margin-top:8px;">
+              <input type="text" id="crmProdNew" placeholder="Outro produto..." style="flex:1; font-size:12.5px; padding:5px 8px;" onkeydown="if(event.key==='Enter'){event.preventDefault();crmAddProduct();}">
+              <button type="button" class="btn btn-ghost btn-sm" style="border:1px solid var(--border);" onclick="crmAddProduct()">+ Adicionar</button>
+            </div>
+          </div>
           <div class="field-row">
             <div class="field">
               <label for="crmPhone">Telefone / WhatsApp</label>
@@ -8478,6 +8517,10 @@ async function loadCrmHistory(contactId){
   `).join('');
 }
 
+function crmCollectProducts(){
+  crmAddProduct();   // inclui o que foi digitado em "Outro produto" e não adicionado
+  return [...document.querySelectorAll('#crmProdBox .crm-prod-cb:checked')].map(cb => cb.value);
+}
 async function submitCrmContact(editingId){
   const g = id => (document.getElementById(id)?.value || '').trim();
   const name = g('crmName');
@@ -8501,22 +8544,27 @@ async function submitCrmContact(editingId){
     instagram: g('crmInstagram') || null,
     diagnostic_date: g('crmDiag') || null,
     notes: g('crmNotes') || null,
+    products: crmCollectProducts(),
     status,
     next_followup: closed ? null : (g('crmNext') || null),
     lost_reason: status === 'perdido' ? (g('crmLost') || null) : null,
   };
   if (note) payload.last_contact_date = crmToday();
 
+  let noProdCol = false;
+  const colMissing = e => e && /products/i.test(e.message || '') && /column|schema/i.test(e.message || '');
   try {
     let id = editingId;
     if (editingId) {
-      const { error } = await supabaseClient.from('crm_contacts').update(payload).eq('id', editingId);
+      let { error } = await supabaseClient.from('crm_contacts').update(payload).eq('id', editingId);
+      if (colMissing(error)) { noProdCol = true; const { products, ...rest } = payload; ({ error } = await supabaseClient.from('crm_contacts').update(rest).eq('id', editingId)); }
       if (error) throw error;
     } else {
       payload.pipeline = crmPipeline();
       payload.entity_id = crmAnchorEntityId();
       if (!payload.entity_id) { toast('Nenhuma empresa encontrada para vincular o lead.', 'error'); return; }
-      const { data, error } = await supabaseClient.from('crm_contacts').insert(payload).select('id').single();
+      let { data, error } = await supabaseClient.from('crm_contacts').insert(payload).select('id').single();
+      if (colMissing(error)) { noProdCol = true; const { products, ...rest } = payload; ({ data, error } = await supabaseClient.from('crm_contacts').insert(rest).select('id').single()); }
       if (error) throw error;
       id = data.id;
     }
@@ -8532,7 +8580,8 @@ async function submitCrmContact(editingId){
       if (ie) throw ie;
     }
 
-    toast(editingId ? 'Lead atualizado.' : 'Lead criado.');
+    if (noProdCol) toast('Lead salvo, mas SEM os produtos: rode antes o arquivo migration_crm_produto.sql no Supabase.', 'error');
+    else toast(editingId ? 'Lead atualizado.' : 'Lead criado.');
     closeModal();
     await loadCrmContacts();
     render();
