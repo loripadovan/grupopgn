@@ -2125,15 +2125,41 @@ function renderBarChart(labels, values, color){
    Exclui transferências dos cálculos.
    ============================================================ */
 
-const DRE_YEAR = new Date().getFullYear();
+// Filtro de período do DRE: ano + mês inicial + mês final
+window._dreFilter = window._dreFilter || { year: new Date().getFullYear(), from: 1, to: 12 };
+function dreYear(){ return window._dreFilter.year; }
+function dreYears(){
+  const ys = new Set([new Date().getFullYear()]);
+  (state.transactions || []).forEach(t => { const y = Number((t.date_competencia || '').slice(0,4)); if (y > 2000) ys.add(y); });
+  ys.add(window._dreFilter.year);
+  return [...ys].sort((a,b) => b - a);
+}
+function drePeriodLabel(){
+  const f = window._dreFilter, y = f.year;
+  if (f.from === 1 && f.to === 12) return String(y);
+  const n = m => MONTH_NAMES[m-1].slice(0,3);
+  return f.from === f.to ? `${n(f.from)}/${y}` : `${n(f.from)} a ${n(f.to)}/${y}`;
+}
+function setDreFilter(key, value){
+  const f = window._dreFilter;
+  f[key] = Number(value);
+  if (key === 'from' && f.to < f.from) f.to = f.from;
+  if (key === 'to' && f.from > f.to) f.from = f.to;
+  render();
+}
+function setDrePreset(from, to){
+  window._dreFilter.from = from; window._dreFilter.to = to;
+  render();
+}
 
-// Meses com dados (realizados) — mostra o ano corrente completo
+// Meses do período escolhido (padrão: ano corrente completo)
 function getDREMonths(){
+  const f = window._dreFilter, y = f.year;
   const months = [];
-  for (let m = 1; m <= 12; m++){
+  for (let m = f.from; m <= f.to; m++){
     months.push({
-      key: `${DRE_YEAR}-${String(m).padStart(2,'0')}`,
-      label: `${MONTH_NAMES[m-1].slice(0,3)}/${String(DRE_YEAR).slice(2)}`
+      key: `${y}-${String(m).padStart(2,'0')}`,
+      label: `${MONTH_NAMES[m-1].slice(0,3)}/${String(y).slice(2)}`
     });
   }
   return months;
@@ -2245,10 +2271,39 @@ function renderDRE(){
   `;
 
   return `
+    <div class="panel" style="padding:12px 14px; margin-bottom:14px;">
+      <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end;">
+        <div class="field" style="margin:0; flex:0 1 100px;">
+          <label style="font-size:11px;">Ano</label>
+          <select onchange="setDreFilter('year', this.value)" style="font-size:12.5px; padding:5px 8px;">
+            ${dreYears().map(y => `<option value="${y}" ${y === dreYear() ? 'selected' : ''}>${y}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field" style="margin:0; flex:0 1 130px;">
+          <label style="font-size:11px;">De</label>
+          <select onchange="setDreFilter('from', this.value)" style="font-size:12.5px; padding:5px 8px;">
+            ${MONTH_NAMES.map((n,i) => `<option value="${i+1}" ${window._dreFilter.from === i+1 ? 'selected' : ''}>${n}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field" style="margin:0; flex:0 1 130px;">
+          <label style="font-size:11px;">Até</label>
+          <select onchange="setDreFilter('to', this.value)" style="font-size:12.5px; padding:5px 8px;">
+            ${MONTH_NAMES.map((n,i) => `<option value="${i+1}" ${window._dreFilter.to === i+1 ? 'selected' : ''}>${n}</option>`).join('')}
+          </select>
+        </div>
+        <div style="display:flex; gap:4px; flex-wrap:wrap;">
+          ${[['Ano todo',1,12],['1º Tri',1,3],['2º Tri',4,6],['3º Tri',7,9],['4º Tri',10,12],['1º Sem',1,6],['2º Sem',7,12]].map(([l,a,b]) => {
+            const on = window._dreFilter.from === a && window._dreFilter.to === b;
+            return `<button class="btn btn-sm ${on ? 'btn-primary pj' : 'btn-ghost'}" onclick="setDrePreset(${a},${b})" style="border:1px solid var(--border); white-space:nowrap;">${l}</button>`;
+          }).join('')}
+        </div>
+      </div>
+    </div>
+
     <div style="display:flex; align-items:center; gap:10px; margin-bottom:16px; flex-wrap:wrap;">
       <div class="bridge-note" style="flex:1; margin:0;">
         <span>ℹ</span>
-        <span>DRE em Regime de Caixa — apenas lançamentos <strong>realizados</strong> de ${DRE_YEAR}. Clique em qualquer grupo para expandir o detalhe por categoria.</span>
+        <span>DRE em Regime de Caixa — apenas lançamentos <strong>realizados</strong> de ${drePeriodLabel()}. Clique em qualquer grupo para expandir o detalhe por categoria.</span>
       </div>
       <button class="btn btn-ghost btn-sm" onclick="printDRE()" style="border:1px solid var(--border); flex-shrink:0;">
         🖨 Imprimir / Download PDF
@@ -2261,7 +2316,7 @@ function renderDRE(){
           <tr style="background:var(--bg-elevated); border-bottom:2px solid var(--border);">
             <th style="${lbl} text-align:left; min-width:180px;">Descrição</th>
             ${dreMonths.map(m => `<th style="${col}">${m.label}</th>`).join('')}
-            <th style="${col} font-weight:700; border-left:2px solid var(--border);">Total</th>
+            <th style="${col} font-weight:700; border-left:2px solid var(--border);">${dreMonths.length > 1 ? 'Total do período' : 'Total'}</th>
           </tr>
         </thead>
         <tbody>
@@ -2336,7 +2391,7 @@ function printDRE(){
     <html>
     <head>
       <meta charset="UTF-8">
-      <title>DRE — ${entity?.name || 'Grupo PGN'} — ${DRE_YEAR}</title>
+      <title>DRE — ${entity?.name || 'Grupo PGN'} — ${drePeriodLabel()}</title>
       <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: Arial, sans-serif; font-size: 11px; color: #111; background: #fff; padding: 24px; }
@@ -2363,7 +2418,7 @@ function printDRE(){
     </head>
     <body>
       <h1>DRE — Demonstração do Resultado do Exercício</h1>
-      <div class="sub">${entity?.name || 'Grupo PGN Participações Ltda.'} · Regime de Caixa · ${DRE_YEAR} · Gerado em ${new Date().toLocaleDateString('pt-BR')}</div>
+      <div class="sub">${entity?.name || 'Grupo PGN Participações Ltda.'} · Regime de Caixa · ${drePeriodLabel()} · Gerado em ${new Date().toLocaleDateString('pt-BR')}</div>
       ${printContent}
       <script>window.onload = () => { window.print(); }<\/script>
     </body>
