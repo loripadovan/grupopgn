@@ -2427,6 +2427,37 @@ function printDRE(){
   win.document.close();
 }
 
+function saleTypeTotals(list){
+  const t = { nova: { v: 0, n: 0 }, renovacao: { v: 0, n: 0 } };
+  (list || []).forEach(x => { const k = saleType(x); t[k].v += Number(x.total_amount) || 0; t[k].n++; });
+  const total = t.nova.v + t.renovacao.v;
+  return { ...t, total, pctNova: total > 0 ? t.nova.v / total * 100 : 0, pctRen: total > 0 ? t.renovacao.v / total * 100 : 0 };
+}
+function renderSaleTypeBreakdown(fechadas, prevList){
+  const t = saleTypeTotals(fechadas);
+  const pv = prevList ? saleTypeTotals(prevList) : null;
+  const pvTxt = (cur, prev) => pv && pv.total > 0 ? `<div class="kpi-sub" style="font-size:10px;">mês ant.: ${prev.toFixed(1)}%</div>` : '';
+  return `
+    <div class="panel" style="margin-bottom:14px;">
+      <div class="panel-header"><div class="panel-title">Vendas novas × Renovações</div><span class="cat-pill">${t.nova.n + t.renovacao.n} vendas fechadas</span></div>
+      <div style="padding:16px;">
+        ${t.total === 0 ? `<div style="font-size:12.5px; color:var(--text-faint);">Nenhuma venda fechada neste período.</div>` : `
+        <div class="kpi-row kpi-row-compact" style="margin-bottom:12px;">
+          <div class="kpi-compact kpi-card"><div class="kpi-label">Total vendido</div><div class="kpi-value positive">${formatMoney(t.total)}</div><div class="kpi-sub">${t.nova.n + t.renovacao.n} vendas</div></div>
+          <div class="kpi-compact kpi-card"><div class="kpi-label">Venda nova</div><div class="kpi-value" style="color:#5B7FB5;">${formatMoney(t.nova.v)}</div><div class="kpi-sub">${t.pctNova.toFixed(1)}% · ${t.nova.n} vendas</div>${pvTxt(t.pctNova, pv ? pv.pctNova : 0)}</div>
+          <div class="kpi-compact kpi-card"><div class="kpi-label">Renovação</div><div class="kpi-value" style="color:var(--pj);">${formatMoney(t.renovacao.v)}</div><div class="kpi-sub">${t.pctRen.toFixed(1)}% · ${t.renovacao.n} vendas</div>${pvTxt(t.pctRen, pv ? pv.pctRen : 0)}</div>
+        </div>
+        <div style="display:flex; height:14px; border-radius:99px; overflow:hidden; background:var(--bg-elevated);" title="Venda nova ${t.pctNova.toFixed(1)}% · Renovação ${t.pctRen.toFixed(1)}%">
+          <div style="width:${t.pctNova}%; background:#5B7FB5;"></div>
+          <div style="width:${t.pctRen}%; background:var(--pj);"></div>
+        </div>
+        <div style="display:flex; gap:16px; margin-top:6px; font-size:11.5px; color:var(--text-dim);">
+          <span><span style="display:inline-block; width:9px; height:9px; border-radius:50%; background:#5B7FB5;"></span> Venda nova</span>
+          <span><span style="display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--pj);"></span> Renovação</span>
+        </div>`}
+      </div>
+    </div>`;
+}
 function renderVisaoCompetencia(){
   const sales = filteredSales();
   const fechadas = sales.filter(s => s.status === 'fechada');
@@ -2494,6 +2525,8 @@ function renderVisaoCompetencia(){
         <div class="kpi-sub">faturamento mínimo</div>
       </div>
     </div>
+
+    ${renderSaleTypeBreakdown(fechadas, fatPrevMonth !== null ? allSales.filter(s => s.status==='fechada' && prevMonth && s.date_competencia?.startsWith(`${prevMonth.year}-${String(prevMonth.month).padStart(2,'0')}`)) : null)}
 
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px;">
       <div class="panel">
@@ -4127,7 +4160,7 @@ function renderImpostos(){
                 <tr style="cursor:pointer;" onclick="openImpostoModal('${e.id}')">
                   <td>
                     <div style="display:flex; align-items:center; gap:6px;">
-                      ${e.attachment_base64 ? `<span onclick="event.stopPropagation(); viewSavedAttachment(state.taxEntries.find(x=>x.id==='${e.id}')?.attachment_base64, '${escapeHtml(e.attachment_name||'Anexo')}')" style="cursor:pointer; font-size:14px;" title="Ver ${escapeHtml(e.attachment_name||'anexo')}">📄</span>` : ''}
+                      ${e.attachment_base64 ? `<span onclick="event.stopPropagation(); viewSavedAttachment(state.taxEntries.find(x=>x.id==='${e.id}')?.attachment_base64, '${escapeHtml(e.attachment_name||'Anexo')}')" style="cursor:pointer; font-size:14px;" title="Ver ${escapeHtml(e.attachment_name||'anexo')}">${String(e.attachment_base64).startsWith('data:image') ? '🖼' : '📄'}</span>` : ''}
                       <div>
                         <div>${formatDate(e.period_date)}</div>
                         ${e.description ? `<div style="font-size:11px; color:var(--text-faint);">${escapeHtml(e.description)}</div>` : ''}
@@ -4891,7 +4924,7 @@ function renderTxRowSelectable(t){
       </td>
       <td onclick="openTransactionModal('${t.id}')" style="cursor:pointer;">
         <div style="display:flex; align-items:center; gap:6px;">
-          ${t.attachment_base64 ? `<span onclick="event.stopPropagation(); viewSavedAttachment(state.transactions.find(x=>x.id==='${t.id}')?.attachment_base64, '${escapeHtml(t.attachment_name||'Anexo')}')" style="cursor:pointer; font-size:13px;" title="Ver ${escapeHtml(t.attachment_name||'anexo')}">📄</span>` : ''}
+          ${t.attachment_base64 ? `<span onclick="event.stopPropagation(); viewSavedAttachment(state.transactions.find(x=>x.id==='${t.id}')?.attachment_base64, '${escapeHtml(t.attachment_name||'Anexo')}')" style="cursor:pointer; font-size:13px;" title="Ver ${escapeHtml(t.attachment_name||'anexo')}">${String(t.attachment_base64).startsWith('data:image') ? '🖼' : '📄'}</span>` : ''}
           <span>${escapeHtml(t.description)}</span>
           ${isBridge ? `<span class="bridge-tag" style="margin-left:4px;" title="Transferência">⇄</span>` : ''}
         </div>
@@ -9818,6 +9851,14 @@ async function deleteClient(id){
 /* ============================================================
    PÁGINA: FATURAMENTO (vendas/propostas + parcelamento)
    ============================================================ */
+const SALE_TYPE_LABELS = { nova: 'Venda nova', renovacao: 'Renovação' };
+function saleType(s){ return s && s.sale_type === 'renovacao' ? 'renovacao' : 'nova'; }
+async function setSaleTypeNow(id, value){
+  const { error } = await supabaseClient.from('sales').update({ sale_type: value }).eq('id', id);
+  if (error) { toast(/sale_type/.test(error.message) ? 'Rode antes o arquivo migration_sale_type.sql no Supabase.' : 'Erro: ' + error.message, 'error'); return; }
+  const sale = state.sales.find(x => x.id === id); if (sale) sale.sale_type = value;
+  toast('Tipo da venda atualizado.'); render();
+}
 const SALE_STATUS_LABELS = { proposta: 'Proposta', fechada: 'Fechada', cancelada: 'Cancelada' };
 const SALE_STATUS_CLASS = { proposta: 'aguardando', fechada: 'realizado', cancelada: 'previsto' };
 
@@ -10066,7 +10107,7 @@ function renderFaturamento(){
         </div>
       ` : `
         <table>
-          <thead><tr><th>Data</th><th>Cliente</th><th>Descrição</th><th>Produto</th><th>Status</th><th style="text-align:right;">Valor</th></tr></thead>
+          <thead><tr><th>Data</th><th>Cliente</th><th>Descrição</th><th>Produto</th><th>Tipo</th><th>Status</th><th style="text-align:right;">Valor</th></tr></thead>
           <tbody>
             ${sales.map(s => `
               <tr style="cursor:pointer;" onclick="openSaleModal('${s.id}')" title="Clique para ver/editar">
@@ -10074,6 +10115,7 @@ function renderFaturamento(){
                 <td>${escapeHtml(s.clients?.name || '—')}</td>
                 <td>${escapeHtml(s.description)}</td>
                 <td><span class="cat-pill">${escapeHtml(s.categories?.name || '—')}</span></td>
+                <td><span class="cat-pill" style="${saleType(s) === 'renovacao' ? 'border-color:var(--pj); color:var(--pj);' : ''}">${SALE_TYPE_LABELS[saleType(s)]}</span></td>
                 <td><span class="status-pill ${SALE_STATUS_CLASS[s.status]}">${SALE_STATUS_LABELS[s.status]}</span></td>
                 <td class="amount in" style="text-align:right;">${formatMoney(s.total_amount)}</td>
               </tr>
@@ -10150,6 +10192,13 @@ function openSaleModal(saleId = null){
             </div>
           </div>
           <div class="field">
+            <label for="saleType">Tipo da venda</label>
+            <select id="saleType" ${isClosed ? `onchange="setSaleTypeNow('${editing.id}', this.value)"` : ''}>
+              <option value="nova" ${saleType(editing) === 'nova' ? 'selected' : ''}>Venda nova</option>
+              <option value="renovacao" ${saleType(editing) === 'renovacao' ? 'selected' : ''}>Renovação</option>
+            </select>
+          </div>
+          <div class="field">
             <label for="saleDate">Data da venda (competência)</label>
             <input type="date" id="saleDate" value="${editing ? editing.date_competencia : today}" ${isClosed?'disabled':''}>
           </div>
@@ -10209,17 +10258,21 @@ async function submitSale(editingId){
   if (!amount || amount <= 0) { toast('Informe um valor válido.', 'error'); return; }
   if (!date) { toast('Informe a data.', 'error'); return; }
 
-  const payload = { entity_id: entity.id, client_id: clientId, category_id: categoryId, description, total_amount: amount, date_competencia: date };
+  const payload = { entity_id: entity.id, client_id: clientId, category_id: categoryId, description, total_amount: amount, date_competencia: date, sale_type: document.getElementById('saleType')?.value === 'renovacao' ? 'renovacao' : 'nova' };
+  const typeMissing = e => e && /sale_type/.test(e.message || '');
+  let noType = false;
 
   try {
     if (editingId) {
-      const { error } = await supabaseClient.from('sales').update(payload).eq('id', editingId);
+      let { error } = await supabaseClient.from('sales').update(payload).eq('id', editingId);
+      if (typeMissing(error)) { noType = true; const { sale_type, ...rest } = payload; ({ error } = await supabaseClient.from('sales').update(rest).eq('id', editingId)); }
       if (error) throw error;
-      toast('Venda atualizada.');
+      toast(noType ? 'Venda salva, mas SEM o tipo: rode antes o arquivo migration_sale_type.sql no Supabase.' : 'Venda atualizada.', noType ? 'error' : undefined);
     } else {
-      const { error } = await supabaseClient.from('sales').insert({ ...payload, status: 'proposta' });
+      let { error } = await supabaseClient.from('sales').insert({ ...payload, status: 'proposta' });
+      if (typeMissing(error)) { noType = true; const { sale_type, ...rest } = payload; ({ error } = await supabaseClient.from('sales').insert({ ...rest, status: 'proposta' })); }
       if (error) throw error;
-      toast('Proposta criada.');
+      toast(noType ? 'Proposta criada, mas SEM o tipo: rode antes o arquivo migration_sale_type.sql no Supabase.' : 'Proposta criada.', noType ? 'error' : undefined);
     }
     closeModal();
     await loadEntityData();
@@ -11099,10 +11152,10 @@ function openTransactionModal(transactionId = null){
 function renderAttachmentField(base64 = null, name = null){
   return `
     <div class="field" id="attachmentField">
-      <label>Anexo (PDF, até 3MB)</label>
+      <label>Comprovante / anexo (PDF ou imagem)</label>
       ${base64 ? `
         <div style="display:flex; align-items:center; gap:8px; padding:8px 10px; background:var(--bg-elevated); border-radius:var(--radius-sm); border:1px solid var(--border);">
-          <span style="font-size:13px;">📄</span>
+          <span style="font-size:13px;">${String(base64).startsWith('data:image') ? '🖼' : '📄'}</span>
           <span style="font-size:12.5px; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(name || 'Anexo')}</span>
           <button type="button" class="btn btn-ghost btn-sm" onclick="viewAttachment()" title="Visualizar">👁</button>
           <button type="button" class="btn btn-ghost btn-sm" style="color:var(--danger);" onclick="removeAttachment()" title="Remover">✕</button>
@@ -11111,9 +11164,9 @@ function renderAttachmentField(base64 = null, name = null){
         <input type="hidden" id="attachName" value="${escapeHtml(name || '')}">
       ` : `
         <label for="attachFile" style="display:flex; align-items:center; gap:8px; padding:8px 12px; background:var(--bg-elevated); border:1px dashed var(--border); border-radius:var(--radius-sm); cursor:pointer; font-size:12.5px; color:var(--text-dim);">
-          <span>📎</span> Clique para selecionar um PDF
+          <span>📎</span> Clique para selecionar um PDF ou uma imagem (foto, print)
         </label>
-        <input type="file" id="attachFile" accept=".pdf,application/pdf" style="display:none;" onchange="loadAttachmentFile(this)">
+        <input type="file" id="attachFile" accept=".pdf,application/pdf,image/*" style="display:none;" onchange="loadAttachmentFile(this)">
         <input type="hidden" id="attachBase64" value="">
         <input type="hidden" id="attachName" value="">
       `}
@@ -11122,31 +11175,69 @@ function renderAttachmentField(base64 = null, name = null){
   `;
 }
 
-function loadAttachmentFile(input){
+function attachSet(base64, name){
+  const b = document.getElementById('attachBase64'); const n = document.getElementById('attachName');
+  if (b) b.value = base64; if (n) n.value = name;
+  const field = document.getElementById('attachmentField');
+  if (field) field.outerHTML = renderAttachmentField(base64, name);
+}
+// Reduz foto/print para caber no banco (máx. 1600px, JPEG) — mantém legível
+function attachCompressImage(file){
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const MAX = 1600;
+      const k = Math.min(1, MAX / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', 0.82));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Não foi possível ler a imagem.')); };
+    img.src = url;
+  });
+}
+async function loadAttachmentFile(input){
   const file = input.files[0];
   if (!file) return;
-  if (file.size > 3 * 1024 * 1024) { toast('Arquivo muito grande — limite de 3MB.', 'error'); return; }
+  const isImg = (file.type || '').startsWith('image/');
+  const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+  if (!isImg && !isPdf) { toast('Envie um PDF ou uma imagem (JPG, PNG...).', 'error'); input.value = ''; return; }
+  if (isPdf && file.size > 3 * 1024 * 1024) { toast('PDF muito grande — limite de 3MB.', 'error'); return; }
+  if (isImg && file.size > 25 * 1024 * 1024) { toast('Imagem muito grande — limite de 25MB.', 'error'); return; }
   const progress = document.getElementById('attachProgress');
-  if (progress) { progress.style.display = 'block'; progress.textContent = 'Carregando...'; }
-
-  const reader = new FileReader();
-  reader.onload = (e) => {
-    const base64 = e.target.result; // inclui o prefixo data:application/pdf;base64,...
-    document.getElementById('attachBase64').value = base64;
-    document.getElementById('attachName').value = file.name;
-    // re-renderiza o campo com o arquivo carregado
-    const field = document.getElementById('attachmentField');
-    if (field) field.outerHTML = renderAttachmentField(base64, file.name);
+  if (progress) { progress.style.display = 'block'; progress.textContent = isImg ? 'Preparando imagem...' : 'Carregando...'; }
+  try {
+    if (isImg) {
+      const data = await attachCompressImage(file);
+      attachSet(data, file.name.replace(/\.[^.]+$/, '') + '.jpg');
+    } else {
+      const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = e => res(e.target.result); r.onerror = rej; r.readAsDataURL(file); });
+      attachSet(data, file.name);
+    }
+  } catch (err) {
+    toast(err.message || 'Erro ao carregar o arquivo.', 'error');
     if (progress) progress.style.display = 'none';
-  };
-  reader.readAsDataURL(file);
+  }
 }
 
-function viewAttachment(){
-  const base64 = document.getElementById('attachBase64')?.value;
+function attachOpenWindow(base64, title){
   if (!base64) return;
   const win = window.open('');
-  win.document.write(`<iframe src="${base64}" width="100%" height="100%" style="border:none;"></iframe>`);
+  if (!win) { toast('O navegador bloqueou a janela. Permita pop-ups para ver o anexo.', 'error'); return; }
+  win.document.title = title || 'Anexo';
+  if (String(base64).startsWith('data:image')) {
+    win.document.write(`<body style="margin:0; background:#222; display:flex; align-items:center; justify-content:center; min-height:100vh;"><img src="${base64}" style="max-width:100%; max-height:100vh;"></body>`);
+  } else {
+    win.document.write(`<iframe src="${base64}" width="100%" height="100%" style="border:none; position:fixed; top:0; left:0;"></iframe>`);
+  }
+}
+function viewAttachment(){
+  attachOpenWindow(document.getElementById('attachBase64')?.value, document.getElementById('attachName')?.value);
 }
 
 function removeAttachment(){
@@ -11154,12 +11245,7 @@ function removeAttachment(){
   if (field) field.outerHTML = renderAttachmentField(null, null);
 }
 
-function viewSavedAttachment(base64, name){
-  if (!base64) return;
-  const win = window.open('');
-  win.document.title = name || 'Anexo';
-  win.document.write(`<iframe src="${base64}" width="100%" height="100%" style="border:none; position:fixed; top:0; left:0;"></iframe>`);
-}
+function viewSavedAttachment(base64, name){ attachOpenWindow(base64, name); }
 
 function closeModal(){
   document.getElementById('modal-host').innerHTML = '';
