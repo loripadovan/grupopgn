@@ -2898,9 +2898,13 @@ function renderMonthlyBarChart(mode){
   }).join('');
 
   const total = monthlyValues.reduce((s,v) => s+v, 0);
+  // média mensal: ano corrente divide pelos meses já decorridos; anos passados, por 12
+  const _now = new Date();
+  const nMesesMedia = year < _now.getFullYear() ? 12 : (year === _now.getFullYear() ? _now.getMonth() + 1 : 12);
+  const media = total / Math.max(nMesesMedia, 1);
 
   return `
-    <div style="font-size:11.5px; color:var(--text-faint); margin-bottom:6px;">Ano de ${year} · Total: <span style="color:var(--text); font-family:var(--font-mono);">${formatMoney(total)}</span></div>
+    <div style="font-size:11.5px; color:var(--text-faint); margin-bottom:6px;">Ano de ${year} · Total: <span style="color:var(--text); font-family:var(--font-mono);">${formatMoney(total)}</span> · Média mensal: <span style="color:var(--text); font-family:var(--font-mono);" title="Total ÷ ${nMesesMedia} ${nMesesMedia === 1 ? 'mês' : 'meses'}">${formatMoney(media)}</span></div>
     <svg viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; display:block;">
       ${bars}
     </svg>
