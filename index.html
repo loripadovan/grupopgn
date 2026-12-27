@@ -1105,6 +1105,7 @@ body[data-mode="pf"] .brand-logo path[stroke="#8AAFCC"]{ stroke:#A8EBCB; }
         <div class="nav-label" onclick="toggleNavGroup(this)">Meu planejamento <span class="nav-label-arrow">▾</span></div>
         <div class="nav-group-items">
           <button class="nav-item" data-page="objetivos" onclick="setPage('objetivos')"><span class="nav-dot"></span> Objetivos e metas</button>
+          <button class="nav-item" data-page="pf_custos" onclick="setPage('pf_custos')"><span class="nav-dot"></span> Custos fixos</button>
         </div>
       </div>
       <div class="nav-group">
@@ -1822,6 +1823,7 @@ function render(){
     case 'grupo': content.innerHTML = renderGrupoDashboard(); break;
     case 'pf_inicio': content.innerHTML = renderPfInicio(); break;
     case 'pf_pagar_receber': content.innerHTML = renderPfPagarReceber(); break;
+    case 'pf_custos': content.innerHTML = renderPfCustos(); break;
     case 'visaocompetencia': content.innerHTML = renderVisaoCompetencia(); break;
     case 'visaocaixa': content.innerHTML = renderVisaoCaixa(); break;
     case 'dre': content.innerHTML = renderDRE(); break;
@@ -1862,6 +1864,7 @@ function render(){
 const PF_PAGE_TITLES = {
   pf_inicio: 'Visão geral — Pessoa Física',
   pf_pagar_receber: 'Contas a pagar e a receber',
+  pf_custos: 'Custos fixos',
   lancamentos: 'Lançamentos',
   calendario: 'Calendário',
   objetivos: 'Objetivos e metas',
@@ -2014,6 +2017,7 @@ function pfTopbarButtons(page){
     case 'calendario': return b('+ Novo lançamento', 'openTransactionModal()');
     case 'pf_pagar_receber': return b('+ Conta a pagar', "pfNewTx('saida')") + b('+ Conta a receber', "pfNewTx('entrada')");
     case 'objetivos': return b('+ Novo objetivo', 'openGoalModal()');
+    case 'pf_custos': return b('+ Novo custo fixo', 'openPfFixedCostModal()');
     case 'cartaocredito': return b('+ Novo gasto', 'openCreditCardTxModal()');
     default: return '';
   }
@@ -2293,6 +2297,123 @@ function renderPfPagarReceber(){
         </table>
         ${list.length > LIMIT ? `<div style="padding:10px 18px; font-size:12px; color:var(--text-faint);">Mostrando os ${LIMIT} primeiros de ${list.length}. Use "Pendentes do mês" para filtrar.</div>` : ''}`}
     </div>`;
+}
+
+
+/* ---------- Custos fixos da PF: cadastro manual, só para conferência ----------
+   Não gera lançamentos, não usa categorias e não alimenta nenhuma outra tela. */
+function renderPfCustos(){
+  const costs = state.fixedCosts.slice().sort((a, b) => (a.due_day || 99) - (b.due_day || 99) || a.name.localeCompare(b.name));
+  const total = costs.reduce((s, c) => s + Number(c.monthly_amount), 0);
+  const kpi = (label, value, sub, cls = '') => `
+    <div class="kpi-card"><div class="kpi-label">${label}</div><div class="kpi-value ${cls}">${value}</div><div class="kpi-sub">${sub}</div></div>`;
+  return `
+    <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-bottom:18px;">
+      ${kpi('Custos fixos por mês', formatMoney(total), `${costs.length} ${costs.length === 1 ? 'item' : 'itens'}`, 'negative')}
+      ${kpi('Por ano', formatMoney(total * 12), 'total do mês × 12', 'negative')}
+      ${kpi('Por dia', formatMoney(total / 30), 'total do mês ÷ 30', '')}
+    </div>
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Meus custos fixos</div>
+        <span style="font-size:12px; color:var(--text-faint);">cadastro manual, só para conferência (não liga com outras abas)</span>
+      </div>
+      ${costs.length === 0 ? `
+        <div class="empty-state">
+          <div class="empty-state-title">Nenhum custo fixo cadastrado</div>
+          <div>Clique em "+ Novo custo fixo" no topo para cadastrar o primeiro.</div>
+        </div>` : `
+        <table>
+          <thead><tr><th>Nome</th><th>Vencimento</th><th>Observações</th><th style="text-align:right;">Valor mensal</th></tr></thead>
+          <tbody>
+            ${costs.map(c => `
+              <tr style="cursor:pointer;" onclick="openPfFixedCostModal('${c.id}')" title="Clique para editar">
+                <td>${escapeHtml(c.name)}</td>
+                <td>${c.due_day ? `dia ${c.due_day}` : '—'}</td>
+                <td style="color:var(--text-dim); font-size:12.5px;">${escapeHtml(c.notes || '')}</td>
+                <td class="amount out" style="text-align:right;">${formatMoney(c.monthly_amount)}</td>
+              </tr>`).join('')}
+          </tbody>
+          <tfoot>
+            <tr style="border-top:2px solid var(--border);">
+              <td style="font-weight:600;">Total</td><td></td><td></td>
+              <td class="amount out" style="text-align:right; font-weight:700;">${formatMoney(total)}</td>
+            </tr>
+          </tfoot>
+        </table>`}
+    </div>`;
+}
+
+function openPfFixedCostModal(costId = null){
+  const editing = costId ? state.fixedCosts.find(c => c.id === costId) : null;
+  document.getElementById('modal-host').innerHTML = `
+    <div class="modal-overlay" id="pfFcOverlay">
+      <div class="modal" style="max-width:460px;">
+        <div class="modal-header">
+          <div class="modal-title">${editing ? 'Editar custo fixo' : 'Novo custo fixo'}</div>
+          <button class="btn btn-ghost btn-sm" onclick="closeModal()">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="field"><label for="pfFcName">Nome</label>
+            <input type="text" id="pfFcName" placeholder="Ex: Aluguel, Condomínio, Plano de saúde..." value="${editing ? escapeHtml(editing.name) : ''}"></div>
+          <div class="field-row">
+            <div class="field"><label for="pfFcAmount">Valor mensal (R$)</label>
+              <input type="number" id="pfFcAmount" step="0.01" min="0" value="${editing ? editing.monthly_amount : ''}"></div>
+            <div class="field"><label for="pfFcDay">Dia de vencimento (opcional)</label>
+              <input type="number" id="pfFcDay" min="1" max="31" placeholder="Ex: 10" value="${editing && editing.due_day ? editing.due_day : ''}"></div>
+          </div>
+          <div class="field"><label for="pfFcNotes">Observações (opcional)</label>
+            <input type="text" id="pfFcNotes" value="${editing ? escapeHtml(editing.notes || '') : ''}"></div>
+          <div style="font-size:11.5px; color:var(--text-faint);">Este cadastro é só para sua conferência: não cria lançamentos e não altera nenhuma outra tela.</div>
+        </div>
+        <div class="modal-footer">
+          ${editing ? `<button class="btn btn-ghost" style="color:var(--danger); margin-right:auto;" onclick="deletePfFixedCost('${editing.id}')">Excluir</button>` : ''}
+          <button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
+          <button class="btn btn-primary pf" onclick="submitPfFixedCost(${editing ? `'${editing.id}'` : 'null'})">Salvar</button>
+        </div>
+      </div>
+    </div>`;
+  document.getElementById('pfFcOverlay').addEventListener('click', e => { if (e.target.id === 'pfFcOverlay') closeModal(); });
+  document.getElementById('pfFcName').focus();
+}
+
+async function submitPfFixedCost(editingId){
+  const entity = currentEntity();
+  const name = document.getElementById('pfFcName').value.trim();
+  const amount = parseFloat(document.getElementById('pfFcAmount').value);
+  const dueDay = document.getElementById('pfFcDay').value ? parseInt(document.getElementById('pfFcDay').value) : null;
+  const notes = document.getElementById('pfFcNotes').value.trim();
+  if (!name) { toast('Informe um nome.', 'error'); return; }
+  if (!amount || amount <= 0) { toast('Informe um valor válido.', 'error'); return; }
+  if (dueDay && (dueDay < 1 || dueDay > 31)) { toast('O dia de vencimento deve ser entre 1 e 31.', 'error'); return; }
+  const payload = { entity_id: entity.id, name, monthly_amount: amount, due_day: dueDay, category_id: null, notes: notes || null };
+  try {
+    const q = editingId
+      ? supabaseClient.from('fixed_costs').update(payload).eq('id', editingId)
+      : supabaseClient.from('fixed_costs').insert(payload);
+    const { error } = await q;
+    if (error) throw error;
+    toast(editingId ? 'Custo fixo atualizado.' : 'Custo fixo cadastrado.');
+    closeModal();
+    await loadEntityData();
+    render();
+  } catch (err) {
+    toast('Erro ao salvar: ' + err.message, 'error');
+  }
+}
+
+async function deletePfFixedCost(id){
+  if (!confirm('Excluir este custo fixo?')) return;
+  try {
+    const { error } = await supabaseClient.from('fixed_costs').update({ is_active: false }).eq('id', id);
+    if (error) throw error;
+    toast('Custo fixo removido.');
+    closeModal();
+    await loadEntityData();
+    render();
+  } catch (err) {
+    toast('Erro ao excluir: ' + err.message, 'error');
+  }
 }
 
 /* ---------- Dar baixa (marcar como paga / recebida) ---------- */
