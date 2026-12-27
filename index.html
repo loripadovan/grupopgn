@@ -866,9 +866,85 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 @media (prefers-reduced-motion: reduce){
   *{ animation-duration:0.01ms !important; transition-duration:0.01ms !important; }
 }
+
+/* ============================================================
+   MODO PESSOA FÍSICA (PF) — casco verde; PJ continua azul
+   ============================================================ */
+:root{ --pfg:#1F9D6B; --pfg-soft:#1F9D6B22; }
+[data-theme="light"]{ --pfg:#14855C; --pfg-soft:#14855C1A; }
+
+.topbar > div:first-child{ display:flex; align-items:center; gap:18px; flex-wrap:wrap; }
+.mode-switch{
+  display:inline-flex; background:var(--bg-card); border:1px solid var(--border);
+  border-radius:999px; padding:3px; flex-shrink:0;
+}
+.mode-switch button{
+  border:none; background:none; color:var(--text-dim);
+  font-family:var(--font-display); font-weight:600; font-size:12.5px;
+  padding:7px 16px; border-radius:999px; transition:background .2s, color .2s;
+}
+.mode-switch button:hover{ color:var(--text); }
+.mode-switch button[data-mode="pj"].active{ background:#2952A3; color:#fff; }
+.mode-switch button[data-mode="pf"].active{ background:var(--pfg); color:#fff; }
+
+.btn-primary.pf{ background:var(--pfg); border-color:var(--pfg); color:#fff; }
+.entity-badge.pf{ background:var(--pfg-soft); color:var(--pfg); border:1px solid var(--pfg); }
+[data-theme="dark"] .btn-primary.pf{
+  background:linear-gradient(135deg,#1F9D6B,#168457);
+  box-shadow:0 2px 10px #1F9D6B35; border-color:transparent;
+}
+
+/* PF — tema escuro */
+[data-theme="dark"] body[data-mode="pf"] .sidebar{ background:linear-gradient(180deg,#0E1A16 0%,#09120F 100%); border-right-color:#163027; }
+[data-theme="dark"] body[data-mode="pf"] .brand{
+  background:linear-gradient(90deg,#2FBF8A,#8FE3C0);
+  -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text;
+}
+[data-theme="dark"] body[data-mode="pf"] .topbar{ background:linear-gradient(90deg,#09140F,#0D1A14); border-bottom-color:#163027; }
+[data-theme="dark"] body[data-mode="pf"] .panel-header{ border-bottom-color:#163027; background:linear-gradient(90deg,#10201A,#0D1A14); }
+[data-theme="dark"] body[data-mode="pf"] .nav-item{ color:#A6BDB2; }
+[data-theme="dark"] body[data-mode="pf"] .nav-item:hover{ color:#E6F5EE; background:#15281F; }
+[data-theme="dark"] body[data-mode="pf"] .nav-item.active{
+  color:#E6F5EE; background:linear-gradient(90deg,#1F9D6B22,transparent);
+  border-left:2px solid #1F9D6B; padding-left:8px;
+}
+[data-theme="dark"] body[data-mode="pf"] .nav-item.active .nav-dot{ background:#2FBF8A; box-shadow:0 0 6px #2FBF8A80; }
+[data-theme="dark"] body[data-mode="pf"] .nav-label{ color:#6A9684; }
+[data-theme="dark"] body[data-mode="pf"] .nav-label:hover{ color:#A6BDB2; background:#15281F; }
+[data-theme="dark"] body[data-mode="pf"] .sidebar-footer{ color:#5A8470; border-top-color:#15281F; }
+[data-theme="dark"] body[data-mode="pf"] ::-webkit-scrollbar-thumb{ background:#1B3A2E; }
+[data-theme="dark"] body[data-mode="pf"] input:focus,
+[data-theme="dark"] body[data-mode="pf"] select:focus,
+[data-theme="dark"] body[data-mode="pf"] textarea:focus{ border-color:#1F9D6B !important; box-shadow:0 0 0 3px #1F9D6B18; }
+[data-theme="dark"] body[data-mode="pf"] .cal-cell-today{ background:linear-gradient(135deg,#12261D,#0E1D17); box-shadow:inset 0 0 0 1px #1F9D6B40; }
+[data-theme="dark"] body[data-mode="pf"] .status-pill.realizado{ background:#12261D; color:#7FD6B0; border:1px solid #1F9D6B30; }
+
+/* PF — tema claro */
+[data-theme="light"] body[data-mode="pf"] .sidebar{ background:#F1F8F4; border-right-color:#D3E7DB; }
+[data-theme="light"] body[data-mode="pf"] .topbar{ background:#F6FBF8; border-bottom-color:#D3E7DB; }
+[data-theme="light"] body[data-mode="pf"] .brand{ color:var(--pfg); }
+
+/* Logo: azul na PJ, verde na PF */
+body[data-mode="pf"] .brand-logo rect[fill="#1E3A6E"]{ fill:#0F5A3E; }
+body[data-mode="pf"] .brand-logo rect[fill="#2952A3"]{ fill:#1F9D6B; }
+body[data-mode="pf"] .brand-logo rect[fill="#7AAAD4"]{ fill:#8FE3C0; }
+body[data-mode="pf"] .brand-logo path[stroke="#8AAFCC"]{ stroke:#A8EBCB; }
+
+/* Componentes da tela PF */
+.pf-bar-track{ flex:1; background:var(--bg-elevated); border-radius:99px; height:10px; overflow:hidden; }
+.pf-bar-fill{ height:100%; border-radius:99px; background:var(--pfg); }
+.pf-tabs{ display:inline-flex; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-sm); padding:3px; gap:2px; }
+.pf-tabs button{ border:none; background:none; color:var(--text-dim); font-family:var(--font-display); font-weight:600; font-size:13px; padding:7px 16px; border-radius:5px; }
+.pf-tabs button.active.out{ background:var(--danger-soft); color:var(--danger); }
+.pf-tabs button.active.in{ background:var(--pfg-soft); color:var(--pfg); }
+.pf-step{ display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px solid var(--border); font-size:13.5px; }
+.pf-step:last-child{ border-bottom:none; }
+.pf-step-mark{ width:22px; height:22px; border-radius:50%; border:1.5px solid var(--border); display:inline-flex; align-items:center; justify-content:center; font-size:12px; flex-shrink:0; }
+.pf-step.done .pf-step-mark{ background:var(--pfg); border-color:var(--pfg); color:#fff; }
+.pf-step.done .pf-step-text{ color:var(--text-faint); text-decoration:line-through; }
 </style>
 </head>
-<body>
+<body data-mode="pj">
 
 <!-- ===== APP ===== -->
 <div id="app">
@@ -876,7 +952,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   <button id="sidebarToggleBtn" class="sidebar-toggle" onclick="toggleSidebar()" title="Mostrar/esconder menu">☰</button>
   <aside class="sidebar" id="sidebar">
     <div style="display:flex; align-items:center; gap:10px; margin-bottom:6px;">
-      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;">
+      <svg class="brand-logo" width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;">
         <!-- Prédio -->
         <rect x="4" y="12" width="14" height="18" rx="1" fill="#1E3A6E" opacity="0.9"/>
         <rect x="6" y="8" width="10" height="22" rx="1" fill="#2952A3"/>
@@ -899,7 +975,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
     <!-- Seletor de empresa -->
     <div id="entitySelectorHost" style="padding:0 10px 8px; margin-top:4px;"></div>
 
-    <div class="nav-content">
+    <div class="nav-content" id="navPJ">
       <div class="nav-group">
         <div class="nav-label" onclick="toggleNavGroup(this)">Grupo <span class="nav-label-arrow">▾</span></div>
         <div class="nav-group-items">
@@ -1014,6 +1090,33 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
       </div>
     </div>
 
+    <!-- Menu da Pessoa Física -->
+    <div class="nav-content" id="navPF" style="display:none;">
+      <div class="nav-group">
+        <div class="nav-label" onclick="toggleNavGroup(this)">Meu dia a dia <span class="nav-label-arrow">▾</span></div>
+        <div class="nav-group-items">
+          <button class="nav-item" data-page="pf_inicio" onclick="setPage('pf_inicio')"><span class="nav-dot"></span> Visão geral</button>
+          <button class="nav-item" data-page="pf_pagar_receber" onclick="setPage('pf_pagar_receber')"><span class="nav-dot"></span> A pagar e a receber</button>
+          <button class="nav-item" data-page="lancamentos" onclick="setPage('lancamentos')"><span class="nav-dot"></span> Lançamentos</button>
+          <button class="nav-item" data-page="calendario" onclick="setPage('calendario')"><span class="nav-dot"></span> Calendário</button>
+        </div>
+      </div>
+      <div class="nav-group">
+        <div class="nav-label" onclick="toggleNavGroup(this)">Meu planejamento <span class="nav-label-arrow">▾</span></div>
+        <div class="nav-group-items">
+          <button class="nav-item" data-page="objetivos" onclick="setPage('objetivos')"><span class="nav-dot"></span> Objetivos e metas</button>
+        </div>
+      </div>
+      <div class="nav-group">
+        <div class="nav-label" onclick="toggleNavGroup(this)">Meus cadastros <span class="nav-label-arrow">▾</span></div>
+        <div class="nav-group-items">
+          <button class="nav-item" data-page="contas" onclick="setPage('contas')"><span class="nav-dot"></span> Contas bancárias</button>
+          <button class="nav-item" data-page="cartaocredito" onclick="setPage('cartaocredito')"><span class="nav-dot"></span> Cartões de crédito</button>
+          <button class="nav-item" data-page="categorias" onclick="setPage('categorias')"><span class="nav-dot"></span> Categorias e grupos</button>
+        </div>
+      </div>
+    </div>
+
     <div class="sidebar-footer">
       <button class="theme-toggle" id="themeToggle" onclick="toggleTheme()" title="Trocar tema">
         <span id="themeIcon">☀</span>
@@ -1027,6 +1130,10 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   <main class="main">
     <div class="topbar">
       <div>
+        <div class="mode-switch" id="modeSwitch" role="tablist" title="Alternar entre Pessoa Jurídica e Pessoa Física">
+          <button type="button" data-mode="pj" class="active" onclick="switchMode('pj')">Pessoa Jurídica</button>
+          <button type="button" data-mode="pf" onclick="switchMode('pf')">Pessoa Física</button>
+        </div>
         <span class="page-title" id="pageTitle">Visão Competência</span>
       </div>
       <div class="topbar-actions" id="topbarActions"></div>
@@ -1103,6 +1210,9 @@ const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_
    STATE GLOBAL
    ============================================================ */
 const state = {
+  mode: 'pj',                // 'pj' | 'pf' — botão no topo
+  pfEntity: null,            // entidade da Pessoa Física (kind='pf')
+  lastPjEntityId: null, lastPjPage: null, lastPfPage: null,
   entityKind: 'pj',          // mantido por compatibilidade com código existente
   activeEntityId: null,       // UUID da empresa ativa (null = dashboard do grupo)
   entities: [],               // todas as empresas do grupo
@@ -1141,7 +1251,10 @@ const state = {
 };
 
 function currentEntity(){
-  if (state.activeEntityId) return state.entities.find(e => e.id === state.activeEntityId) || null;
+  if (state.activeEntityId) {
+    return state.entities.find(e => e.id === state.activeEntityId)
+      || (state.pfEntity && state.pfEntity.id === state.activeEntityId ? state.pfEntity : null);
+  }
   return state.entities.find(e => e.kind === state.entityKind) || null;
 }
 
@@ -1271,6 +1384,7 @@ async function boot(){
 
   try {
     await loadEntities();
+    await loadPfEntity();
     // Inicia na GN Consultoria por padrão ao entrar em uma empresa
     const gn = state.entities.find(e => e.name === 'GN Consultoria') || state.entities[0];
     if (gn) state.activeEntityId = gn.id;
@@ -1650,7 +1764,8 @@ function render(){
   const entity = currentEntity();
   const kind = state.entityKind;
 
-  document.getElementById('pageTitle').textContent = PAGE_TITLES[state.page] || '';
+  syncModeUI();
+  document.getElementById('pageTitle').textContent = (state.mode === 'pf' && PF_PAGE_TITLES[state.page]) || PAGE_TITLES[state.page] || '';
 
   // Atualiza nome da empresa ativa na sidebar
   const activeNameEl = document.getElementById('activeEntityName');
@@ -1658,7 +1773,8 @@ function render(){
 
   // Renderiza seletor de empresa
   const selectorHost = document.getElementById('entitySelectorHost');
-  if (selectorHost) {
+  if (selectorHost && state.mode === 'pf') selectorHost.innerHTML = '';
+  else if (selectorHost) {
     selectorHost.innerHTML = `
       <select onchange="selectEntity(this.value)" style="width:100%; font-size:12px; padding:5px 8px; border-radius:var(--radius-sm); border:1px solid var(--border); background:var(--bg-elevated); color:var(--text); cursor:pointer;">
         ${state.entities.filter(e => e.kind === 'pj').map(e =>
@@ -1688,12 +1804,15 @@ function render(){
   };
   const topbarActions = document.getElementById('topbarActions');
   const btnConfig = TOPBAR_BUTTON[state.page];
-  topbarActions.innerHTML = btnConfig
-    ? `<button class="btn btn-primary ${kind}" onclick="${btnConfig.action}">${btnConfig.label}</button>`
-    : '';
+  topbarActions.innerHTML = state.mode === 'pf'
+    ? (state.pfEntity ? pfTopbarButtons(state.page) : '')
+    : (btnConfig
+      ? `<button class="btn btn-primary ${kind}" onclick="${btnConfig.action}">${btnConfig.label}</button>`
+      : '');
 
   const content = document.getElementById('content');
 
+  if (!entity && state.mode === 'pf') { content.innerHTML = renderPfSetup(); return; }
   if (!entity) {
     content.innerHTML = `<div class="empty-state"><div class="empty-state-title">Entidade não encontrada</div><div>Confira se o schema foi populado corretamente no Supabase.</div></div>`;
     return;
@@ -1701,6 +1820,8 @@ function render(){
 
   switch (state.page) {
     case 'grupo': content.innerHTML = renderGrupoDashboard(); break;
+    case 'pf_inicio': content.innerHTML = renderPfInicio(); break;
+    case 'pf_pagar_receber': content.innerHTML = renderPfPagarReceber(); break;
     case 'visaocompetencia': content.innerHTML = renderVisaoCompetencia(); break;
     case 'visaocaixa': content.innerHTML = renderVisaoCaixa(); break;
     case 'dre': content.innerHTML = renderDRE(); break;
@@ -1728,6 +1849,508 @@ function render(){
     case 'categorias': content.innerHTML = renderCategorias(); break;
     case 'contas': content.innerHTML = renderContas(); break;
     default: content.innerHTML = '';
+  }
+}
+
+
+/* ============================================================
+   MODO PESSOA FÍSICA (PF)
+   A PF é uma entidade própria (entities.kind = 'pf'), com contas,
+   cartões, lançamentos, categorias e objetivos SEPARADOS da PJ.
+   Nada é compartilhado entre os dois lados (por enquanto).
+   ============================================================ */
+const PF_PAGE_TITLES = {
+  pf_inicio: 'Visão geral — Pessoa Física',
+  pf_pagar_receber: 'Contas a pagar e a receber',
+  lancamentos: 'Lançamentos',
+  calendario: 'Calendário',
+  objetivos: 'Objetivos e metas',
+  contas: 'Contas bancárias',
+  cartaocredito: 'Cartões de crédito',
+  categorias: 'Categorias e grupos'
+};
+const PF_PAGES = Object.keys(PF_PAGE_TITLES);
+
+const PF_DEFAULT_GROUPS = [
+  { name: 'Receitas', flow_type: 'entrada', cats: ['Salário / Pró-labore','Distribuição de lucros','Extras e freelances','Aluguéis recebidos','Reembolsos','Outras receitas'] },
+  { name: 'Rendimentos', flow_type: 'entrada', cats: ['Rendimentos de investimentos','Outros rendimentos'] },
+  { name: 'Moradia', flow_type: 'saida', cats: ['Aluguel / Parcela do imóvel','Condomínio','Energia','Água','Gás','Internet e telefone','Manutenção e reparos','Móveis e utensílios'] },
+  { name: 'Alimentação', flow_type: 'saida', cats: ['Supermercado','Restaurantes','Delivery','Padaria e lanches'] },
+  { name: 'Transporte', flow_type: 'saida', cats: ['Combustível','Financiamento do veículo','Seguro e IPVA','Manutenção do veículo','Aplicativos e transporte público','Estacionamento e pedágio'] },
+  { name: 'Saúde', flow_type: 'saida', cats: ['Plano de saúde','Consultas e exames','Farmácia','Academia e bem-estar'] },
+  { name: 'Educação', flow_type: 'saida', cats: ['Cursos e MBA','Livros e materiais','Escola / Faculdade'] },
+  { name: 'Lazer e Cultura', flow_type: 'saida', cats: ['Viagens','Passeios e eventos','Assinaturas e streaming','Hobbies'] },
+  { name: 'Família', flow_type: 'saida', cats: ['Filho(s)','Presentes','Pet'] },
+  { name: 'Vestuário e Cuidados', flow_type: 'saida', cats: ['Roupas e calçados','Cabelo e estética'] },
+  { name: 'Impostos e Taxas', flow_type: 'saida', cats: ['Imposto de renda','IPTU','Taxas e tarifas'] },
+  { name: 'Dívidas e Financiamentos', flow_type: 'saida', cats: ['Parcelas de empréstimo','Juros e multas'] },
+  { name: 'Investimentos e Reservas', flow_type: 'saida', cats: ['Aporte em investimentos','Reserva de emergência','Aporte em objetivos'] },
+  { name: 'Outras despesas', flow_type: 'saida', cats: ['Doações','Outros'] },
+  { name: 'Transferência Recebida', flow_type: 'entrada', cats: ['Transferência Recebida'] },
+  { name: 'Transferência Enviada', flow_type: 'saida', cats: ['Transferência Enviada'] },
+];
+
+async function loadPfEntity(){
+  try {
+    const { data, error } = await supabaseClient.from('entities')
+      .select('*').eq('kind', 'pf').eq('is_active', true).order('created_at').limit(1);
+    if (error) throw error;
+    state.pfEntity = (data && data[0]) || null;
+  } catch (err) {
+    console.warn('PF: não foi possível carregar a entidade', err);
+    state.pfEntity = null;
+  }
+}
+
+function pfClearEntityData(){
+  state.groups = []; state.categories = []; state.accounts = []; state.transactions = [];
+  state.clients = []; state.sales = []; state.projectionItems = []; state.fixedCosts = [];
+  state.goals = []; state.creditCards = []; state.creditCardTxs = []; state.creditCardInstallments = [];
+  state.projects = []; state.projectTasks = []; state.taxEntries = [];
+}
+
+/* Atualiza tudo que depende do modo: cor do casco, menu, botão de alternância */
+function syncModeUI(){
+  const pf = state.mode === 'pf';
+  document.body.dataset.mode = state.mode;
+  document.querySelectorAll('#modeSwitch button').forEach(b => b.classList.toggle('active', b.dataset.mode === state.mode));
+  const navPJ = document.getElementById('navPJ'), navPF = document.getElementById('navPF');
+  if (navPJ) navPJ.style.display = pf ? 'none' : '';
+  if (navPF) navPF.style.display = pf ? '' : 'none';
+  document.querySelectorAll('.nav-item').forEach(el => el.classList.toggle('active', el.dataset.page === state.page));
+}
+
+async function switchMode(mode){
+  if (state.mode === mode) return;
+  const sync = document.getElementById('syncStatus');
+  state.selectedTxIds.clear();
+  window._txFilters = {}; window._goalFilters = {};
+  const now = new Date();
+  state.period = { year: now.getFullYear(), month: now.getMonth() + 1 };
+
+  if (mode === 'pf') {
+    state.lastPjEntityId = state.activeEntityId;
+    state.lastPjPage = state.page;
+    state.mode = 'pf'; state.entityKind = 'pf';
+    state.activeEntityId = state.pfEntity ? state.pfEntity.id : null;
+    state.page = PF_PAGES.includes(state.lastPfPage) ? state.lastPfPage : 'pf_inicio';
+    if (!state.pfEntity) { pfClearEntityData(); syncModeUI(); render(); return; }
+    sync.textContent = 'Carregando…';
+    syncModeUI();
+    try {
+      await Promise.all([loadEntityData(), loadCreditCards()]);
+      sync.textContent = 'Sincronizado';
+    } catch (err) { toast('Erro ao carregar a Pessoa Física: ' + err.message, 'error'); }
+    render();
+    return;
+  }
+
+  state.lastPfPage = state.page;
+  state.mode = 'pj'; state.entityKind = 'pj';
+  const fallback = state.entities.find(e => e.name === 'GN Consultoria') || state.entities[0];
+  state.activeEntityId = state.lastPjEntityId || (fallback && fallback.id) || null;
+  state.page = state.lastPjPage || 'grupo';
+  sync.textContent = 'Carregando…';
+  syncModeUI();
+  try {
+    await Promise.all([loadEntityData(), loadCreditCards(), loadTaxEntries(), loadProjects()]);
+    sync.textContent = 'Sincronizado';
+  } catch (err) { toast('Erro ao voltar para a PJ: ' + err.message, 'error'); }
+  render();
+}
+
+/* ---------- Primeiro acesso: cria a entidade PF com categorias padrão ---------- */
+function renderPfSetup(){
+  return `
+    <div class="panel" style="max-width:660px; margin:30px auto;">
+      <div class="panel-header"><div class="panel-title">Bem-vindo à Pessoa Física</div></div>
+      <div style="padding:22px 24px; line-height:1.6;">
+        <p style="margin-bottom:12px;">Aqui você controla as finanças pessoais <strong>separadas da PJ</strong>: contas bancárias, cartões, contas a pagar e a receber (com repetição mensal), categorias e objetivos.</p>
+        <p style="margin-bottom:16px; color:var(--text-dim); font-size:13px;">Vou criar a área e um conjunto de grupos e categorias de partida (moradia, alimentação, transporte, saúde etc.). Você pode editar, apagar e criar outros depois. Nada aqui se mistura com os dados da PJ.</p>
+        <div class="field">
+          <label for="pfName">Nome desta área</label>
+          <input type="text" id="pfName" value="Pessoa Física" maxlength="60">
+        </div>
+        <button class="btn btn-primary pf" id="pfCreateBtn" onclick="createPfEntity()">Criar minha área de Pessoa Física</button>
+      </div>
+    </div>`;
+}
+
+async function createPfEntity(){
+  const btn = document.getElementById('pfCreateBtn');
+  const name = (document.getElementById('pfName')?.value || '').trim() || 'Pessoa Física';
+  if (btn) { btn.disabled = true; btn.textContent = 'Criando…'; }
+  try {
+    const { data: entity, error: eErr } = await supabaseClient.from('entities')
+      .insert({ name, kind: 'pf', is_active: true, color_hex: '#1F9D6B' }).select().single();
+    if (eErr) throw eErr;
+    for (const g of PF_DEFAULT_GROUPS) {
+      const { data: grp, error: gErr } = await supabaseClient.from('groups')
+        .insert({ entity_id: entity.id, name: g.name, flow_type: g.flow_type }).select().single();
+      if (gErr) throw gErr;
+      const { error: cErr } = await supabaseClient.from('categories')
+        .insert(g.cats.map(c => ({ group_id: grp.id, name: c })));
+      if (cErr) throw cErr;
+    }
+    state.pfEntity = entity;
+    state.activeEntityId = entity.id;
+    state.page = 'pf_inicio';
+    await Promise.all([loadEntityData(), loadCreditCards()]);
+    toast('Área de Pessoa Física criada. Comece cadastrando suas contas bancárias.');
+    render();
+  } catch (err) {
+    console.error(err);
+    toast('Erro ao criar a Pessoa Física: ' + err.message, 'error');
+    if (btn) { btn.disabled = false; btn.textContent = 'Criar minha área de Pessoa Física'; }
+  }
+}
+
+/* ---------- Botões do topo no modo PF ---------- */
+function pfTopbarButtons(page){
+  const b = (label, action) => `<button class="btn btn-primary pf" onclick="${action}">${label}</button>`;
+  switch (page) {
+    case 'pf_inicio':
+    case 'lancamentos':
+    case 'calendario': return b('+ Novo lançamento', 'openTransactionModal()');
+    case 'pf_pagar_receber': return b('+ Conta a pagar', "pfNewTx('saida')") + b('+ Conta a receber', "pfNewTx('entrada')");
+    case 'objetivos': return b('+ Novo objetivo', 'openGoalModal()');
+    case 'cartaocredito': return b('+ Novo gasto', 'openCreditCardTxModal()');
+    default: return '';
+  }
+}
+
+/* Abre o modal de lançamento já como "previsto" (conta a pagar / a receber) */
+function pfNewTx(flow){
+  window._txPreset = { flow, status: 'previsto' };
+  openTransactionModal();
+}
+
+/* Linha de vencimento: lançamento abre o modal; fatura de cartão leva à tela de cartões */
+function pfOpenRow(id){
+  if (state.transactions.some(x => x.id === id)) openTransactionModal(id);
+  else setPage('cartaocredito');
+}
+
+/* ---------- Helpers ---------- */
+function pfDaysBetween(a, b){
+  return Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000);
+}
+function pfDueInfo(dateStr, today){
+  if (dateStr < today) {
+    const d = pfDaysBetween(dateStr, today);
+    return { label: `Atrasada há ${d} dia${d > 1 ? 's' : ''}`, color: 'var(--danger)', overdue: true };
+  }
+  if (dateStr === today) return { label: 'Vence hoje', color: 'var(--warn)', overdue: false };
+  const d = pfDaysBetween(today, dateStr);
+  return { label: d === 1 ? 'Amanhã' : `em ${d} dias`, color: 'var(--text-dim)', overdue: false };
+}
+/* Pendências (previstas) de um sentido; faturas de cartão entram nas saídas */
+function pfPending(flow){
+  const list = state.transactions.filter(t => t.status === 'previsto' && t.flow_type === flow && !isTransferTx(t));
+  return flow === 'saida' ? list.concat(getCardInvoices()) : list;
+}
+const pfSum = arr => arr.reduce((s, t) => s + Number(t.amount || 0), 0);
+function pfAccountName(id){ const a = state.accounts.find(x => x.id === id); return a ? a.name : '—'; }
+function pfMonthKey(){
+  const now = new Date();
+  const p = state.period || { year: now.getFullYear(), month: now.getMonth() + 1 };
+  return { p, key: `${p.year}-${String(p.month).padStart(2, '0')}` };
+}
+
+/* ---------- Visão geral ---------- */
+function renderPfInicio(){
+  const today = crmToday();
+  const { p, key } = pfMonthKey();
+  const real = state.transactions.filter(t => !isTransferTx(t));
+  const inMonth = real.filter(t => (t.date_competencia || '').startsWith(key));
+
+  const saldoTotal = state.accounts.reduce((s, a) => s + accountBalance(a).current, 0);
+  const recReal = pfSum(inMonth.filter(t => t.flow_type === 'entrada' && t.status === 'realizado'));
+  const desReal = pfSum(inMonth.filter(t => t.flow_type === 'saida' && t.status === 'realizado'));
+  const recPrev = pfSum(inMonth.filter(t => t.flow_type === 'entrada' && t.status === 'previsto'));
+  const desPrev = pfSum(inMonth.filter(t => t.flow_type === 'saida' && t.status === 'previsto'))
+    + pfSum(getCardInvoices().filter(t => t.date_competencia.startsWith(key)));
+  const resultado = recReal - desReal;
+
+  const pagar = pfPending('saida'), receber = pfPending('entrada');
+  const pagarTot = pfSum(pagar), receberTot = pfSum(receber);
+  const atrasoPagar = pfSum(pagar.filter(t => t.date_competencia < today));
+  const atrasoReceber = pfSum(receber.filter(t => t.date_competencia < today));
+
+  const steps = [
+    { done: state.accounts.length > 0, text: 'Cadastrar suas contas bancárias com o saldo inicial', page: 'contas', btn: 'Contas bancárias' },
+    { done: state.creditCards.length > 0, text: 'Cadastrar seus cartões de crédito', page: 'cartaocredito', btn: 'Cartões' },
+    { done: state.transactions.some(t => t.status === 'previsto'), text: 'Lançar contas a pagar e a receber (use "repetir todo mês" nas recorrentes)', page: 'pf_pagar_receber', btn: 'Contas a pagar e a receber' },
+    { done: state.goals.length > 0, text: 'Definir seus objetivos e metas financeiras', page: 'objetivos', btn: 'Objetivos e metas' },
+  ];
+  const stepsPanel = steps.every(s => s.done) ? '' : `
+    <div class="panel" style="margin-bottom:16px;">
+      <div class="panel-header"><div class="panel-title">Primeiros passos</div></div>
+      <div style="padding:6px 20px 10px;">
+        ${steps.map(s => `
+          <div class="pf-step ${s.done ? 'done' : ''}">
+            <span class="pf-step-mark">${s.done ? '✓' : ''}</span>
+            <span class="pf-step-text" style="flex:1;">${s.text}</span>
+            ${s.done ? '' : `<button class="btn btn-ghost btn-sm" style="border:1px solid var(--border);" onclick="setPage('${s.page}')">${s.btn} ›</button>`}
+          </div>`).join('')}
+      </div>
+    </div>`;
+
+  // gastos do mês por grupo
+  const byGroup = {};
+  inMonth.filter(t => t.flow_type === 'saida').forEach(t => {
+    const g = t.categories?.groups?.name || 'Sem grupo';
+    byGroup[g] = (byGroup[g] || 0) + Number(t.amount);
+  });
+  const groupRows = Object.entries(byGroup).sort((a, b) => b[1] - a[1]);
+  const gTotal = groupRows.reduce((s, r) => s + r[1], 0);
+  const gMax = groupRows.length ? groupRows[0][1] : 1;
+
+  // próximos vencimentos (atrasados primeiro, pois a data é menor)
+  const upcoming = pagar.concat(receber).sort((a, b) => a.date_competencia.localeCompare(b.date_competencia)).slice(0, 8);
+
+  // objetivos em andamento (os de prazo mais próximo)
+  const goals = state.goals
+    .filter(g => Number(g.current_amount) < Number(g.target_amount))
+    .sort((a, b) => a.due_date.localeCompare(b.due_date)).slice(0, 4);
+
+  const kpi = (label, value, sub, cls = '') => `
+    <div class="kpi-card"><div class="kpi-label">${label}</div><div class="kpi-value ${cls}">${value}</div><div class="kpi-sub">${sub}</div></div>`;
+
+  return `
+    ${renderPeriodSelector()}
+    ${stepsPanel}
+    <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-bottom:16px;">
+      ${kpi('Saldo em contas', formatMoney(saldoTotal), `${state.accounts.length} conta${state.accounts.length === 1 ? '' : 's'} bancária${state.accounts.length === 1 ? '' : 's'}`, saldoTotal < 0 ? 'negative' : '')}
+      ${kpi('Receitas do mês', formatMoney(recReal), `+ ${formatMoney(recPrev)} ainda a receber no mês`, 'positive')}
+      ${kpi('Despesas do mês', formatMoney(desReal), `+ ${formatMoney(desPrev)} ainda a pagar no mês`, 'negative')}
+      ${kpi('Resultado do mês', formatMoney(resultado), 'receitas − despesas realizadas', resultado >= 0 ? 'positive' : 'negative')}
+      ${kpi('Total a pagar', formatMoney(pagarTot), atrasoPagar > 0 ? `<span style="color:var(--danger);">${formatMoney(atrasoPagar)} em atraso</span>` : 'nada em atraso', pagarTot > 0 ? 'negative' : '')}
+      ${kpi('Total a receber', formatMoney(receberTot), atrasoReceber > 0 ? `<span style="color:var(--warn);">${formatMoney(atrasoReceber)} em atraso</span>` : 'nada em atraso', receberTot > 0 ? 'positive' : '')}
+    </div>
+
+    <div style="display:grid; grid-template-columns:1.2fr 1fr; gap:16px; margin-bottom:16px;">
+      <div class="panel">
+        <div class="panel-header"><div class="panel-title">Despesas do mês por grupo</div><span style="font-size:12px; color:var(--text-faint);">realizadas + previstas</span></div>
+        <div style="padding:10px 20px 14px;">
+          ${groupRows.length === 0 ? `<div class="empty-state" style="padding:20px;"><div>Sem despesas em ${MONTH_NAMES[p.month - 1]}/${p.year}.</div></div>` :
+            groupRows.map(([name, v]) => `
+              <div style="display:flex; align-items:center; gap:10px; margin:8px 0;">
+                <div style="width:150px; font-size:12.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(name)}">${escapeHtml(name)}</div>
+                <div class="pf-bar-track"><div class="pf-bar-fill" style="width:${Math.max(2, (v / gMax) * 100).toFixed(1)}%;"></div></div>
+                <div class="amount" style="width:104px; text-align:right; font-size:12.5px;">${formatMoney(v)}</div>
+                <div style="width:40px; text-align:right; font-size:11.5px; color:var(--text-faint);">${gTotal > 0 ? Math.round(v / gTotal * 100) : 0}%</div>
+              </div>`).join('')}
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header"><div class="panel-title">Próximos vencimentos</div>
+          <button class="btn btn-ghost btn-sm" onclick="setPage('pf_pagar_receber')">Ver tudo ›</button></div>
+        ${upcoming.length === 0 ? `<div class="empty-state" style="padding:20px;"><div>Nenhuma conta pendente.</div></div>` : `
+          <table><tbody>
+            ${upcoming.map(t => {
+              const di = pfDueInfo(t.date_competencia, today);
+              return `<tr style="cursor:pointer;" onclick="pfOpenRow('${t.id}')">
+                <td style="width:78px; color:var(--text-dim); font-size:12.5px;">${formatDate(t.date_competencia).slice(0, 5)}</td>
+                <td>${escapeHtml(t.description)}<div style="font-size:11px; color:${di.color};">${di.label}</div></td>
+                <td class="amount ${t.flow_type === 'entrada' ? 'in' : 'out'}" style="text-align:right;">${t.flow_type === 'entrada' ? '+' : '−'} ${formatMoney(t.amount)}</td>
+              </tr>`;
+            }).join('')}
+          </tbody></table>`}
+      </div>
+    </div>
+
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
+      <div class="panel">
+        <div class="panel-header"><div class="panel-title">Minhas contas</div>
+          <button class="btn btn-ghost btn-sm" onclick="setPage('contas')">Gerenciar ›</button></div>
+        ${state.accounts.length === 0 ? `<div class="empty-state" style="padding:20px;"><div>Nenhuma conta cadastrada.</div></div>` : `
+          <table><tbody>
+            ${state.accounts.map(a => { const b = accountBalance(a).current; return `
+              <tr><td>${escapeHtml(a.name)} <span class="cat-pill">${ACCOUNT_KIND_LABELS[a.kind] || a.kind}</span></td>
+              <td class="amount" style="text-align:right; color:${b < 0 ? 'var(--danger)' : 'var(--text)'};">${formatMoney(b)}</td></tr>`; }).join('')}
+          </tbody></table>`}
+      </div>
+
+      <div class="panel">
+        <div class="panel-header"><div class="panel-title">Objetivos em andamento</div>
+          <button class="btn btn-ghost btn-sm" onclick="setPage('objetivos')">Ver todos ›</button></div>
+        <div style="padding:8px 20px 14px;">
+          ${goals.length === 0 ? `<div class="empty-state" style="padding:20px;"><div>Nenhum objetivo em andamento.</div></div>` :
+            goals.map(g => {
+              const pct = Number(g.target_amount) > 0 ? Math.min(100, Number(g.current_amount) / Number(g.target_amount) * 100) : 0;
+              const late = g.due_date < today;
+              return `<div style="margin:12px 0;">
+                <div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:5px;">
+                  <span>${escapeHtml(g.name)}</span>
+                  <span style="color:${late ? 'var(--danger)' : 'var(--text-dim)'}; font-size:12px;">${late ? 'vencido em ' : 'até '}${formatDate(g.due_date)}</span>
+                </div>
+                <div style="display:flex; align-items:center; gap:10px;">
+                  <div class="pf-bar-track"><div class="pf-bar-fill" style="width:${pct.toFixed(1)}%;"></div></div>
+                  <span style="font-size:11.5px; color:var(--text-dim); min-width:150px; text-align:right;">${formatMoney(g.current_amount)} de ${formatMoney(g.target_amount)}</span>
+                </div>
+              </div>`;
+            }).join('')}
+        </div>
+      </div>
+    </div>`;
+}
+
+/* ---------- Contas a pagar e a receber ---------- */
+function setPfTab(tab){ window._pfTab = tab; render(); }
+function setPfView(view){ window._pfView = view; render(); }
+
+function renderPfPagarReceber(){
+  const tab = window._pfTab || 'pagar';
+  const view = window._pfView || 'pendentes';
+  const flow = tab === 'pagar' ? 'saida' : 'entrada';
+  const today = crmToday();
+  const { key } = pfMonthKey();
+  const isOut = flow === 'saida';
+
+  const pend = pfPending(flow);
+  const atraso = pend.filter(t => t.date_competencia < today);
+  const sete = new Date(today + 'T12:00:00'); sete.setDate(sete.getDate() + 7);
+  const prox7 = pend.filter(t => t.date_competencia >= today && t.date_competencia <= crmDateStr(sete));
+  const doMes = pend.filter(t => t.date_competencia.startsWith(key));
+
+  let list;
+  if (view === 'quitadas') {
+    list = state.transactions
+      .filter(t => t.status === 'realizado' && t.flow_type === flow && !isTransferTx(t) && (t.date_realizado || t.date_competencia).startsWith(key))
+      .sort((a, b) => (b.date_realizado || '').localeCompare(a.date_realizado || ''));
+  } else {
+    list = (view === 'mes' ? doMes : pend).slice().sort((a, b) => a.date_competencia.localeCompare(b.date_competencia));
+  }
+  const LIMIT = 300;
+  const shown = list.slice(0, LIMIT);
+  const total = pfSum(list);
+  const lblQuit = isOut ? 'Pagas no mês' : 'Recebidas no mês';
+
+  const kpi = (label, value, sub, color) => `
+    <div class="kpi-card"><div class="kpi-label">${label}</div><div class="kpi-value" style="${color ? `color:${color};` : ''}">${value}</div><div class="kpi-sub">${sub}</div></div>`;
+
+  const rows = shown.map(t => {
+    const isCard = !!t._card;
+    const di = pfDueInfo(t.date_competencia, today);
+    const done = t.status === 'realizado';
+    const sit = done
+      ? `<span class="status-pill realizado">${isOut ? 'Paga' : 'Recebida'} em ${formatDate(t.date_realizado).slice(0, 5)}</span>`
+      : `<span style="color:${di.color}; font-size:12.5px; font-weight:${di.overdue ? 600 : 400};">${di.label}</span>`;
+    const acts = done
+      ? `<button class="btn btn-ghost btn-sm" onclick="openTransactionModal('${t.id}')">Editar</button>`
+      : isCard
+        ? `<button class="btn btn-sm btn-primary pf" onclick="payCardMonth('${t.card_id}','${t.date_competencia.slice(0, 7)}')">✓ Pagar fatura</button>`
+        : `<button class="btn btn-sm btn-primary pf" onclick="openPfBaixaModal('${t.id}')">✓ ${isOut ? 'Pagar' : 'Receber'}</button>
+           <button class="btn btn-ghost btn-sm" onclick="openTransactionModal('${t.id}')">Editar</button>`;
+    return `<tr>
+      <td style="white-space:nowrap;">${formatDate(done ? (t.date_realizado || t.date_competencia) : t.date_competencia)}</td>
+      <td>${escapeHtml(t.description)}${t.recurrence_id ? ' <span title="Repete todo mês" style="color:var(--text-faint);">🔁</span>' : ''}${isCard ? ` <span class="cat-pill">${t.count} compra${t.count > 1 ? 's' : ''}</span>` : ''}</td>
+      <td><span class="cat-pill">${escapeHtml(t.categories?.name || '—')}</span></td>
+      <td style="color:var(--text-dim); font-size:12.5px;">${isCard ? '—' : escapeHtml(pfAccountName(t.account_id))}</td>
+      <td class="amount ${isOut ? 'out' : 'in'}" style="text-align:right;">${formatMoney(t.amount)}</td>
+      <td>${sit}</td>
+      <td style="text-align:right; white-space:nowrap;">${acts}</td>
+    </tr>`;
+  }).join('');
+
+  return `
+    <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+      <div class="pf-tabs">
+        <button class="out ${tab === 'pagar' ? 'active' : ''}" onclick="setPfTab('pagar')">A pagar</button>
+        <button class="in ${tab === 'receber' ? 'active' : ''}" onclick="setPfTab('receber')">A receber</button>
+      </div>
+      <div class="pf-tabs">
+        <button class="in ${view === 'pendentes' ? 'active' : ''}" onclick="setPfView('pendentes')">Todas pendentes</button>
+        <button class="in ${view === 'mes' ? 'active' : ''}" onclick="setPfView('mes')">Pendentes do mês</button>
+        <button class="in ${view === 'quitadas' ? 'active' : ''}" onclick="setPfView('quitadas')">${lblQuit}</button>
+      </div>
+    </div>
+
+    <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:16px;">
+      ${kpi(isOut ? 'Total a pagar' : 'Total a receber', formatMoney(pfSum(pend)), `${pend.length} pendente${pend.length === 1 ? '' : 's'}`, isOut ? 'var(--danger)' : 'var(--pfg)')}
+      ${kpi('Em atraso', formatMoney(pfSum(atraso)), `${atraso.length} conta${atraso.length === 1 ? '' : 's'}`, atraso.length ? 'var(--danger)' : '')}
+      ${kpi('Próximos 7 dias', formatMoney(pfSum(prox7)), `${prox7.length} conta${prox7.length === 1 ? '' : 's'}`, '')}
+      ${kpi('Pendente neste mês', formatMoney(pfSum(doMes)), `${doMes.length} conta${doMes.length === 1 ? '' : 's'}`, '')}
+    </div>
+
+    ${view !== 'pendentes' ? renderPeriodSelector() : ''}
+
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">${view === 'quitadas' ? lblQuit : (view === 'mes' ? 'Pendentes do mês' : 'Todas as pendentes')} — ${isOut ? 'contas a pagar' : 'contas a receber'}</div>
+        <span style="font-size:12.5px; color:var(--text-dim);">${list.length} item${list.length === 1 ? '' : 's'} · <strong>${formatMoney(total)}</strong></span>
+      </div>
+      ${shown.length === 0 ? `
+        <div class="empty-state">
+          <div class="empty-state-title">${view === 'quitadas' ? 'Nada quitado neste mês' : (isOut ? 'Nenhuma conta a pagar' : 'Nenhuma conta a receber')}</div>
+          <div>${view === 'quitadas' ? 'Troque o mês acima ou volte para "Todas pendentes".' : `Use "+ Conta a ${isOut ? 'pagar' : 'receber'}" no topo. Para contas fixas, escolha "Repetir todo mês" no lançamento.`}</div>
+        </div>` : `
+        <table>
+          <thead><tr><th>${view === 'quitadas' ? 'Data' : 'Vencimento'}</th><th>Descrição</th><th>Categoria</th><th>Conta</th><th style="text-align:right;">Valor</th><th>Situação</th><th></th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+        ${list.length > LIMIT ? `<div style="padding:10px 18px; font-size:12px; color:var(--text-faint);">Mostrando os ${LIMIT} primeiros de ${list.length}. Use "Pendentes do mês" para filtrar.</div>` : ''}`}
+    </div>`;
+}
+
+/* ---------- Dar baixa (marcar como paga / recebida) ---------- */
+function openPfBaixaModal(id){
+  const t = state.transactions.find(x => x.id === id);
+  if (!t) return;
+  const isOut = t.flow_type === 'saida';
+  const today = crmToday();
+  document.getElementById('modal-host').innerHTML = `
+    <div class="modal-overlay" id="pfBaixaOverlay">
+      <div class="modal" style="max-width:460px;">
+        <div class="modal-header">
+          <div class="modal-title">${isOut ? 'Registrar pagamento' : 'Registrar recebimento'}</div>
+          <button class="btn btn-ghost btn-sm" onclick="closeModal()">✕</button>
+        </div>
+        <div class="modal-body">
+          <div style="margin-bottom:14px; padding:10px 12px; background:var(--bg-elevated); border-radius:var(--radius-sm); font-size:13px;">
+            <strong>${escapeHtml(t.description)}</strong><br>
+            <span style="color:var(--text-dim);">Vencimento ${formatDate(t.date_competencia)} · previsto ${formatMoney(t.amount)}</span>
+          </div>
+          <div class="field-row">
+            <div class="field"><label for="pfBxDate">${isOut ? 'Data do pagamento' : 'Data do recebimento'}</label>
+              <input type="date" id="pfBxDate" value="${today}"></div>
+            <div class="field"><label for="pfBxAmount">Valor ${isOut ? 'pago' : 'recebido'} (R$)</label>
+              <input type="number" id="pfBxAmount" step="0.01" min="0" value="${t.amount}"></div>
+          </div>
+          <div class="field"><label for="pfBxAccount">${isOut ? 'Saiu de qual conta?' : 'Entrou em qual conta?'}</label>
+            <select id="pfBxAccount">
+              ${state.accounts.map(a => `<option value="${a.id}" ${a.id === t.account_id ? 'selected' : ''}>${escapeHtml(a.name)}</option>`).join('')}
+            </select></div>
+          <div style="font-size:12px; color:var(--text-faint);">Se pagou com juros ou desconto, ajuste o valor. O lançamento passa a "realizado" e entra no saldo da conta.</div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
+          <button class="btn btn-primary pf" onclick="submitPfBaixa('${t.id}')">Confirmar</button>
+        </div>
+      </div>
+    </div>`;
+  document.getElementById('pfBaixaOverlay').addEventListener('click', e => { if (e.target.id === 'pfBaixaOverlay') closeModal(); });
+}
+
+async function submitPfBaixa(id){
+  const date = document.getElementById('pfBxDate').value;
+  const amount = parseFloat(document.getElementById('pfBxAmount').value);
+  const accountId = document.getElementById('pfBxAccount').value;
+  if (!date) { toast('Informe a data.', 'error'); return; }
+  if (!amount || amount <= 0) { toast('Informe um valor válido.', 'error'); return; }
+  if (!accountId) { toast('Cadastre uma conta bancária antes de dar baixa.', 'error'); return; }
+  try {
+    const { error } = await supabaseClient.from('transactions')
+      .update({ status: 'realizado', date_realizado: date, amount, account_id: accountId }).eq('id', id);
+    if (error) throw error;
+    toast('Baixa registrada.');
+    closeModal();
+    await loadEntityData();
+    render();
+  } catch (err) {
+    toast('Erro ao dar baixa: ' + err.message, 'error');
   }
 }
 
@@ -11026,6 +11649,8 @@ function openTransactionModal(transactionId = null){
   window._editingTxId = editing ? editing.id : null;
 
   const isLocked = editing && editing.source !== 'manual'; // espelho/ofx — protege contra edição que quebraria o vínculo
+  const preset = !editing ? (window._txPreset || null) : null;   // PF: "+ Conta a pagar/receber" abre já como previsto
+  window._txPreset = null;
 
   const host = document.getElementById('modal-host');
   host.innerHTML = `
@@ -11049,8 +11674,8 @@ function openTransactionModal(transactionId = null){
             </div>` : ''}
 
           <div class="flow-toggle" id="flowToggle">
-            <button type="button" class="${(!editing || editing.flow_type==='entrada') ? 'active' : ''} in" data-flow="entrada" onclick="setTxFlow('entrada')" ${isLocked ? 'disabled' : ''}>↓ Entrada</button>
-            <button type="button" class="${editing && editing.flow_type==='saida' ? 'active' : ''} out" data-flow="saida" onclick="setTxFlow('saida')" ${isLocked ? 'disabled' : ''}>↑ Saída</button>
+            <button type="button" class="${(editing ? editing.flow_type==='entrada' : !(preset && preset.flow==='saida')) ? 'active' : ''} in" data-flow="entrada" onclick="setTxFlow('entrada')" ${isLocked ? 'disabled' : ''}>↓ Entrada</button>
+            <button type="button" class="${(editing ? editing.flow_type==='saida' : (preset && preset.flow==='saida')) ? 'active' : ''} out" data-flow="saida" onclick="setTxFlow('saida')" ${isLocked ? 'disabled' : ''}>↑ Saída</button>
           </div>
 
           <div class="field">
@@ -11094,8 +11719,8 @@ function openTransactionModal(transactionId = null){
             <div class="field">
               <label for="txStatus">Status</label>
               <select id="txStatus" ${isLocked ? 'disabled' : ''}>
-                <option value="realizado" ${!editing || editing.status==='realizado' ? 'selected':''}>Realizado</option>
-                <option value="previsto" ${editing && editing.status==='previsto' ? 'selected':''}>Previsto</option>
+                <option value="realizado" ${(editing ? editing.status==='realizado' : !(preset && preset.status==='previsto')) ? 'selected':''}>Realizado</option>
+                <option value="previsto" ${(editing ? editing.status==='previsto' : (preset && preset.status==='previsto')) ? 'selected':''}>Previsto</option>
               </select>
             </div>
           </div>
@@ -11142,7 +11767,7 @@ function openTransactionModal(transactionId = null){
     </div>
   `;
 
-  window._txFlow = editing ? editing.flow_type : 'entrada';
+  window._txFlow = editing ? editing.flow_type : ((preset && preset.flow) || 'entrada');
   populateGroupSelect(editing ? editing.category_id : null);
   document.getElementById('txModalOverlay').addEventListener('click', (e) => {
     if (e.target.id === 'txModalOverlay') closeModal();
