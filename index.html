@@ -6356,6 +6356,17 @@ function openDayDetailModal(dateStr){
    Controle isolado — não integra com fluxo de caixa.
    Cada empresa tem seus próprios cartões.
    ============================================================ */
+/* Limite efetivo do cartão. Se houver investimento ligado ao cartão (limite garantido),
+   o limite real é o menor entre o cadastrado e o liberado pelo saldo investido
+   (saldo × %). Resgatar para pagar a fatura reduz o saldo e, portanto, o limite. */
+function cardEffectiveLimit(card){
+  const registered = Number(card.limit_amount) || 0;
+  const linked = (state.investments || []).filter(i => i.linked_card_id === card.id);
+  if (linked.length === 0) return { limit: registered, registered, fromInv: false, liberado: null };
+  const liberado = linked.reduce((s, i) => s + invStats(i).saldo * Number(i.limit_pct || 100) / 100, 0);
+  return { limit: registered > 0 ? Math.min(registered, liberado) : liberado, registered, fromInv: true, liberado };
+}
+
 function getCardUsed(cardId){
   // Limite usado = todas as parcelas ainda não pagas (não só do mês atual)
   // pois cada compra parcelada compromete o limite até ser quitada integralmente
@@ -6386,8 +6397,15 @@ function renderCartaoCredito(){
     `;
   }
 
+  // os investimentos carregam sob demanda; sem eles não dá para saber se o limite é garantido
+  const entForInv = currentEntity();
+  if (entForInv && window._invLoadedFor !== entForInv.id && !window._invLoading) {
+    window._invLoading = true;
+    loadInvestments().then(() => { window._invLoading = false; if (state.page === 'cartaocredito') render(); });
+  }
   const used = activeCard ? getCardUsed(activeCard.id) : 0;
-  const available = activeCard ? Number(activeCard.limit_amount) - used : 0;
+  const effLimit = activeCard ? cardEffectiveLimit(activeCard) : { limit: 0, registered: 0, fromInv: false };
+  const available = activeCard ? effLimit.limit - used : 0;
 
   // parcelas do cartão ativo agrupadas por mês de vencimento
   const txsOfCard = state.creditCardTxs.filter(t => t.card_id === activeCard?.id);
@@ -6419,9 +6437,9 @@ function renderCartaoCredito(){
     ${activeCard ? `
       <div class="kpi-row" style="margin-bottom:18px;">
         <div class="kpi-card" style="cursor:pointer;" onclick="openCreditCardModal('${activeCard.id}')" title="Clique para editar">
-          <div class="kpi-label">Limite total</div>
-          <div class="kpi-value" style="color:var(--text);">${formatMoney(activeCard.limit_amount)}</div>
-          <div class="kpi-sub">Fecha dia ${activeCard.closing_day || '—'} · Vence dia ${activeCard.due_day || '—'}</div>
+          <div class="kpi-label">${effLimit.fromInv ? 'Limite (garantido pelo investimento)' : 'Limite total'}</div>
+          <div class="kpi-value" style="color:var(--text);">${formatMoney(effLimit.limit)}</div>
+          <div class="kpi-sub">${effLimit.fromInv ? `cadastrado: ${formatMoney(effLimit.registered)} · segue o saldo investido<br>` : ''}Fecha dia ${activeCard.closing_day || '—'} · Vence dia ${activeCard.due_day || '—'}</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Usado (parcelas em aberto)</div>
@@ -7155,7 +7173,7 @@ async function payCardMonth(cardId, ym){
   const total = open.reduce((s, i) => s + Number(i.amount), 0);
   const card = state.creditCards.find(c => c.id === cardId);
   const [y, m] = ym.split('-');
-  if (!confirm(`Marcar como paga a fatura ${MONTH_NAMES[Number(m) - 1]}/${y} do ${card?.name || 'cartão'}?\n${open.length} parcela(s) · ${formatMoney(total)}\n\nIsso libera o limite e tira a fatura da previsão de caixa.`)) return;
+  if (!confirm(`Marcar como paga a fatura ${MONTH_NAMES[Number(m) - 1]}/${y} do ${card?.name || 'cartão'}?\n${open.length} parcela(s) · ${formatMoney(total)}\n\n${(state.investments || []).some(i => i.linked_card_id === cardId) ? 'Isso tira a fatura da previsão de caixa. O limite deste cartão é garantido por investimento e segue o saldo investido: se você pagou com dinheiro da conta, o limite volta; se pagou com resgate do investimento, ele NÃO volta (acompanha o saldo, que já diminuiu).' : 'Isso libera o limite e tira a fatura da previsão de caixa.'}`)) return;
   try {
     const { error } = await supabaseClient.from('credit_card_installments')
       .update({ paid: true, paid_at: new Date().toISOString().slice(0, 10) })
