@@ -1510,6 +1510,23 @@ async function loadGroupSummary(){
 }
 
 /* Carrega grupos/categorias/contas/transações da entidade ATIVA */
+/* O Supabase limita cada consulta (padrão: 1000 linhas), mesmo com .limit(2000).
+   Sem paginar, os lançamentos mais antigos somem em silêncio e os saldos das contas
+   mudam a cada lançamento novo. Aqui lemos TODAS as páginas. A consulta precisa ter
+   ordenação estável (sempre com desempate por id). */
+async function fetchAllPages(makeQuery, pageSize = 1000){
+  const all = [];
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await makeQuery().range(from, from + pageSize - 1);
+    if (error) throw error;
+    const rows = data || [];
+    all.push(...rows);
+    if (rows.length < pageSize) break;
+  }
+  return all;
+}
+const pagedResult = promise => promise.then(data => ({ data, error: null })).catch(error => ({ data: null, error }));
+
 async function loadEntityData(){
   const entity = currentEntity();
   if (!entity) return;
@@ -1527,7 +1544,7 @@ async function loadEntityData(){
   ] = await Promise.all([
     supabaseClient.from('groups').select('*, categories(*)').eq('entity_id', entity.id).order('name'),
     supabaseClient.from('accounts').select('*').eq('entity_id', entity.id).eq('is_active', true).order('name'),
-    supabaseClient.from('transactions').select('*, categories(name, groups(name))').eq('entity_id', entity.id).order('date_competencia', { ascending: false }).limit(2000),
+    pagedResult(fetchAllPages(() => supabaseClient.from('transactions').select('*, categories(name, groups(name))').eq('entity_id', entity.id).order('date_competencia', { ascending: false }).order('id'))),
     supabaseClient.from('clients').select('*').eq('entity_id', entity.id).order('name'),
     supabaseClient.from('sales').select('*, clients(name), categories(name), sale_installments(*)').eq('entity_id', entity.id).order('date_competencia', { ascending: false }),
     supabaseClient.from('projection_items').select('*, categories(name, groups(name))').eq('entity_id', entity.id).order('due_date', { ascending: true }),
@@ -1574,15 +1591,18 @@ async function loadCreditCards(){
   if (state.creditCards.length === 0) { state.creditCardTxs = []; state.creditCardInstallments = []; return; }
 
   const cardIds = state.creditCards.map(c => c.id);
-  const { data: txs, error: te } = await supabaseClient.from('credit_card_transactions').select('*').in('card_id', cardIds).order('first_due_date', { ascending: false });
-  if (te) throw te;
-  state.creditCardTxs = txs || [];
+  const txs = await fetchAllPages(() => supabaseClient.from('credit_card_transactions').select('*').in('card_id', cardIds).order('first_due_date', { ascending: false }).order('id'));
+  state.creditCardTxs = txs;
 
-  const txIds = (txs || []).map(t => t.id);
+  const txIds = txs.map(t => t.id);
   if (txIds.length === 0) { state.creditCardInstallments = []; return; }
-  const { data: insts, error: ie } = await supabaseClient.from('credit_card_installments').select('*').in('transaction_id', txIds).order('due_date');
-  if (ie) throw ie;
-  state.creditCardInstallments = insts || [];
+  // em blocos de 200 ids, para a URL da consulta não estourar o tamanho máximo
+  const insts = [];
+  for (let i = 0; i < txIds.length; i += 200) {
+    const chunk = txIds.slice(i, i + 200);
+    insts.push(...await fetchAllPages(() => supabaseClient.from('credit_card_installments').select('*').in('transaction_id', chunk).order('due_date').order('id')));
+  }
+  state.creditCardInstallments = insts;
 }
 
 async function loadTaxEntries(){
