@@ -1736,7 +1736,9 @@ function txsForPeriod(txs, period){
 }
 
 function formatMoney(v){
-  const n = Number(v) || 0;
+  // arredonda para centavos: evita "-R$ 0,00" causado por resíduo de ponto flutuante
+  let n = Math.round((Number(v) || 0) * 100) / 100;
+  if (n === 0) n = 0;   // elimina o zero negativo (-0)
   return n.toLocaleString('pt-BR', { style:'currency', currency:'BRL' });
 }
 function formatDate(d){
@@ -5738,7 +5740,8 @@ function accountBalance(a){
   );
   const entradas = relevant.filter(t => t.flow_type === 'entrada').reduce((s, t) => s + Number(t.amount), 0);
   const saidas = relevant.filter(t => t.flow_type === 'saida').reduce((s, t) => s + Number(t.amount), 0);
-  return { account: a, entradas, saidas, current: Number(a.initial_balance) + entradas - saidas };
+  const current = Math.round((Number(a.initial_balance) + entradas - saidas) * 100) / 100 || 0;   // centavos; sem -0
+  return { account: a, entradas, saidas, current };
 }
 
 function isTransferTx(t){
@@ -11743,7 +11746,7 @@ function renderSaldos(){
       ${rows.map(r => `
         <div class="kpi-card">
           <div class="kpi-label">${escapeHtml(r.account.name)}</div>
-          <div class="kpi-value ${r.current >= 0 ? 'positive' : 'negative'}">${formatMoney(r.current)}</div>
+          <div class="kpi-value ${r.current === 0 ? '' : (r.current > 0 ? 'positive' : 'negative')}">${formatMoney(r.current)}</div>
           <div class="kpi-sub">desde ${formatDate(r.account.initial_balance_date)}</div>
         </div>
       `).join('')}
@@ -11760,7 +11763,7 @@ function renderSaldos(){
               <td class="amount" style="text-align:right;">${formatMoney(r.account.initial_balance)}</td>
               <td class="amount in" style="text-align:right;">+ ${formatMoney(r.entradas)}</td>
               <td class="amount out" style="text-align:right;">− ${formatMoney(r.saidas)}</td>
-              <td class="amount ${r.current >= 0 ? 'in' : 'out'}" style="text-align:right; font-weight:600;">${formatMoney(r.current)}</td>
+              <td class="amount ${r.current === 0 ? '' : (r.current > 0 ? 'in' : 'out')}" style="text-align:right; font-weight:600;">${formatMoney(r.current)}</td>
             </tr>
           `).join('')}
         </tbody>
@@ -11768,7 +11771,7 @@ function renderSaldos(){
           <tr style="border-top:2px solid var(--border);">
             <td style="font-weight:600;">Total</td>
             <td></td><td></td><td></td>
-            <td class="amount ${totalGeral >= 0 ? 'in' : 'out'}" style="text-align:right; font-weight:700;">${formatMoney(totalGeral)}</td>
+            <td class="amount ${Math.round(totalGeral * 100) === 0 ? '' : (totalGeral > 0 ? 'in' : 'out')}" style="text-align:right; font-weight:700;">${formatMoney(totalGeral)}</td>
           </tr>
         </tfoot>
       </table>
