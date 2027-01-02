@@ -873,6 +873,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .fatura-box{ display:inline-flex; flex-direction:column; align-items:flex-end; gap:1px; padding:7px 16px; border-radius:10px; line-height:1.15; border:1.5px solid #3B82F6; background:linear-gradient(135deg,#2563EB,#3B82F6); color:#fff; box-shadow:0 2px 10px rgba(59,130,246,.35); }
 body[data-mode="pf"] .fatura-box{ border-color:#1F9D6B; background:linear-gradient(135deg,#14855C,#1F9D6B); box-shadow:0 2px 10px rgba(31,157,107,.35); }
 .fatura-box.quitada{ background:linear-gradient(135deg,#15803D,#22C55E); border-color:#22C55E; box-shadow:0 2px 10px rgba(34,197,94,.35); }
+body[data-mode="pf"]{ --pj:var(--pfg); --pj-soft:var(--pfg-soft); }
 .fatura-lbl{ font-size:10px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; opacity:.9; }
 .fatura-val{ font-size:21px; font-weight:800; letter-spacing:-.01em; font-variant-numeric:tabular-nums; }
 .fatura-sub{ font-size:11px; font-weight:500; opacity:.92; }
@@ -1112,6 +1113,7 @@ body[data-mode="pf"] .brand-logo path[stroke="#8AAFCC"]{ stroke:#A8EBCB; }
         <div class="nav-group-items">
           <button class="nav-item" data-page="objetivos" onclick="setPage('objetivos')"><span class="nav-dot"></span> Objetivos e metas</button>
           <button class="nav-item" data-page="pf_custos" onclick="setPage('pf_custos')"><span class="nav-dot"></span> Custos fixos</button>
+          <button class="nav-item" data-page="investimentos" onclick="setPage('investimentos')"><span class="nav-dot"></span> Investimentos</button>
         </div>
       </div>
       <div class="nav-group">
@@ -1893,6 +1895,7 @@ const PF_PAGE_TITLES = {
   pf_inicio: 'Visão geral — Pessoa Física',
   pf_pagar_receber: 'Contas a pagar e a receber',
   pf_custos: 'Custos fixos',
+  investimentos: 'Investimentos',
   lancamentos: 'Lançamentos',
   calendario: 'Calendário',
   objetivos: 'Objetivos e metas',
@@ -2046,6 +2049,7 @@ function pfTopbarButtons(page){
     case 'pf_pagar_receber': return b('+ Conta a pagar', "pfNewTx('saida')") + b('+ Conta a receber', "pfNewTx('entrada')");
     case 'objetivos': return b('+ Novo objetivo', 'openGoalModal()');
     case 'pf_custos': return b('+ Novo custo fixo', 'openPfFixedCostModal()');
+    case 'investimentos': return b('+ Novo investimento', 'openInvestmentModal()');
     case 'cartaocredito': return b('+ Novo gasto', 'openCreditCardTxModal()');
     default: return '';
   }
@@ -6930,9 +6934,9 @@ function openInvestmentModal(id = null){
             <div class="field"><label for="invKind">Tipo</label><select id="invKind">${INV_KINDS.map(k => `<option ${editing?.kind === k ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
           </div>
           <div class="field-row">
-            <div class="field"><label for="invCard">Libera limite de qual cartão? <span style="font-size:10px; color:var(--text-faint);">(opcional)</span></label>
+            <div class="field" ${state.mode === 'pf' ? 'style="display:none;"' : ''}><label for="invCard">Libera limite de qual cartão? <span style="font-size:10px; color:var(--text-faint);">(opcional)</span></label>
               <select id="invCard"><option value="">— nenhum —</option>${state.creditCards.map(c => `<option value="${c.id}" ${editing?.linked_card_id === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select></div>
-            <div class="field"><label for="invPct">% do saldo que vira limite</label><input type="number" id="invPct" min="0" max="1000" step="0.01" value="${editing ? Number(editing.limit_pct) : 100}"></div>
+            <div class="field" ${state.mode === 'pf' ? 'style="display:none;"' : ''}><label for="invPct">% do saldo que vira limite</label><input type="number" id="invPct" min="0" max="1000" step="0.01" value="${editing ? Number(editing.limit_pct) : 100}"></div>
           </div>
           <div style="border:1px dashed var(--border); border-radius:var(--radius-sm); padding:10px 12px; margin-bottom:12px;">
             <div style="font-size:12.5px; font-weight:600; margin-bottom:2px;">${editing ? 'Adicionar saldo que você já tinha investido' : 'Quanto você já tem investido hoje? (saldo inicial)'}</div>
